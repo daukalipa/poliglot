@@ -1,0 +1,12 @@
+{
+  "name": "poliglot",
+  "private": true,
+  "type": "commonjs",
+  "scripts": {
+    "test": "node --test \"tests/*.test.js\"",
+    "test:tz": "TZ=Europe/Berlin node --test \"tests/*.test.js\"",
+    "icons": "node tools/make-icons.js",
+    "serve": "node tools/serve.js",
+    "dict:lock": "node tools/dict-lock.js"
+  }
+}

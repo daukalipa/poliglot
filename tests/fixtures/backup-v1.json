@@ -1,0 +1,92 @@
+{
+  "app": "poliglot",
+  "kind": "backup",
+  "schemaVersion": 1,
+  "appVersion": "1.0.0",
+  "exportedAt": "2026-11-30T10:15:00.000Z",
+  "state": {
+    "schemaVersion": 1,
+    "meta": {
+      "createdAt": "2026-11-01T08:00:00.000Z",
+      "updatedAt": "2026-11-30T10:15:00.000Z",
+      "lastExportAt": "2026-11-20T09:00:00.000Z"
+    },
+    "settings": {
+      "level": "A2",
+      "newPerDay": 7
+    },
+    "progress": {
+      "b_apple": {
+        "box": 2,
+        "due": "2026-12-03",
+        "lastReviewed": "2026-11-30",
+        "reps": 2,
+        "lapses": 0
+      },
+      "b_give-up": {
+        "box": 1,
+        "due": "2026-12-01",
+        "lastReviewed": "2026-11-30",
+        "reps": 3,
+        "lapses": 1
+      },
+      "b_water": {
+        "box": 6,
+        "due": "2027-01-29",
+        "lastReviewed": "2026-11-29",
+        "reps": 7,
+        "lapses": 0
+      },
+      "b_o-clock-removed": {
+        "box": 3,
+        "due": "2026-12-07",
+        "lastReviewed": "2026-11-23",
+        "reps": 3,
+        "lapses": 0
+      },
+      "w_aaaaaaa1": {
+        "box": 1,
+        "due": "2026-11-30",
+        "lastReviewed": null,
+        "reps": 0,
+        "lapses": 0
+      }
+    },
+    "words": [
+      {
+        "id": "w_aaaaaaa1",
+        "en": "persistence",
+        "ru": "настойчивость",
+        "example": "Persistence pays off.",
+        "level": "B1",
+        "createdAt": "2026-11-15T09:00:00.000Z"
+      },
+      {
+        "id": "w_bbbbbbb2",
+        "en": "cat",
+        "ru": "кошка",
+        "example": "",
+        "level": "A2",
+        "createdAt": "2026-11-16T09:30:00.000Z"
+      }
+    ],
+    "log": {
+      "2026-11-26": {
+        "new": 7,
+        "reviews": 0
+      },
+      "2026-11-28": {
+        "new": 3,
+        "reviews": 5
+      },
+      "2026-11-29": {
+        "new": 7,
+        "reviews": 2
+      },
+      "2026-11-30": {
+        "new": 2,
+        "reviews": 4
+      }
+    }
+  }
+}

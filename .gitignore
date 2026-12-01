@@ -1,0 +1,4 @@
+# Резервные копии Poliglot (личные данные) — никогда в репозиторий
+poliglot-*.json
+.DS_Store
+node_modules/
