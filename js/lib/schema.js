@@ -21,7 +21,10 @@
 
   var RANKS = deepFreeze({ A1: 'Ученик', A2: 'Ниндзя', B1: 'Воин тени', B2: 'Мастер клинка', C1: 'Сэнсэй' });
 
-  var DEFAULT_SETTINGS = deepFreeze({ level: 'A1', newPerDay: 10 });
+  // Направление карточек: en-ru — лицо английское (по умолчанию), ru-en — лицо русское
+  var DIRECTIONS = deepFreeze(['en-ru', 'ru-en']);
+
+  var DEFAULT_SETTINGS = deepFreeze({ level: 'A1', newPerDay: 10, direction: 'en-ru' });
 
   // Длины строк своих слов и потолки (ключи зафиксированы тестом)
   var LIMITS = deepFreeze({
@@ -76,7 +79,7 @@
     return {
       schemaVersion: CURRENT_SCHEMA_VERSION,
       meta: { createdAt: nowIso, updatedAt: nowIso, lastExportAt: null },
-      settings: { level: DEFAULT_SETTINGS.level, newPerDay: DEFAULT_SETTINGS.newPerDay },
+      settings: { level: DEFAULT_SETTINGS.level, newPerDay: DEFAULT_SETTINGS.newPerDay, direction: DEFAULT_SETTINGS.direction },
       progress: {},
       words: [],
       log: {}
@@ -87,6 +90,7 @@
     CURRENT_SCHEMA_VERSION: CURRENT_SCHEMA_VERSION,
     LEVELS: LEVELS,
     RANKS: RANKS,
+    DIRECTIONS: DIRECTIONS,
     DEFAULT_SETTINGS: DEFAULT_SETTINGS,
     LIMITS: LIMITS,
     RANGES: RANGES,

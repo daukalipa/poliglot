@@ -49,7 +49,7 @@
   }
 
   // Родитель для кнопки «Назад»: у корней вкладок (levels, learn, more) родителя нет (null);
-  // #/words → #/more; #/words/… → #/words
+  // #/words → #/more; #/words/… (new, edit/<id>, bulk) → #/words
   function parentRoute(route) {
     var r = typeof route === 'string' ? parseHash(route) : (route && route.section ? route : defaultRoute());
     var parts = r.parts || [];

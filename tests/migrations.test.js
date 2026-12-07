@@ -6,7 +6,7 @@ const assert = require('node:assert/strict');
 const migrations = require('../js/lib/migrations.js');
 const schema = require('../js/lib/schema.js');
 const validate = require('../js/lib/validate.js');
-const { deepClone, deepFreeze, loadBackupFixture } = require('./helpers/fixtures.js');
+const { deepClone, deepFreeze, withDirection, loadBackupFixture } = require('./helpers/fixtures.js');
 
 test('migrate: фикстура v1 → from==to==1, данные не изменились', () => {
   const { state } = loadBackupFixture();
@@ -21,7 +21,7 @@ test('migrate + sanitize: фикстура проходит без потерь 
   const m = migrations.migrate(deepClone(state));
   const s = validate.sanitizeState(m.state);
   assert.deepEqual(s.warnings, []);
-  assert.deepEqual(s.state, state);
+  assert.deepEqual(s.state, withDirection(state, 'en-ru'), 'v1 без direction → en-ru');
 });
 
 test('migrate: не мутирует вход', () => {

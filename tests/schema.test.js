@@ -16,7 +16,7 @@ test('LEVELS и RANKS', () => {
 });
 
 test('DEFAULT_SETTINGS соответствует DATA-MODEL.md', () => {
-  assert.deepEqual(schema.DEFAULT_SETTINGS, { level: 'A1', newPerDay: 10 });
+  assert.deepEqual(schema.DEFAULT_SETTINGS, { level: 'A1', newPerDay: 10, direction: 'en-ru' });
 });
 
 test('LIMITS: строковые лимиты и потолки', () => {
@@ -89,7 +89,7 @@ test('createEmptyState: структура пустого состояния', (
   assert.deepEqual(schema.createEmptyState(NOW_ISO), {
     schemaVersion: 1,
     meta: { createdAt: NOW_ISO, updatedAt: NOW_ISO, lastExportAt: null },
-    settings: { level: 'A1', newPerDay: 10 },
+    settings: { level: 'A1', newPerDay: 10, direction: 'en-ru' },
     progress: {}, words: [], log: {}
   });
 });
@@ -122,4 +122,30 @@ test('createEmptyState: проходит sanitizeState без warnings и без
   assert.equal(r.fatal, null);
   assert.deepEqual(r.warnings, []);
   assert.deepEqual(r.state, s);
+});
+
+// ---------- 1.1.0: направление карточек ----------
+test('DIRECTIONS = [en-ru, ru-en], заморожен', () => {
+  assert.deepEqual(schema.DIRECTIONS, ['en-ru', 'ru-en']);
+  assert.ok(Object.isFrozen(schema.DIRECTIONS));
+});
+
+test('DEFAULT_SETTINGS.direction = en-ru и входит в DIRECTIONS', () => {
+  assert.equal(schema.DEFAULT_SETTINGS.direction, 'en-ru');
+  assert.ok(schema.DIRECTIONS.includes(schema.DEFAULT_SETTINGS.direction));
+});
+
+test('createEmptyState: settings.direction = en-ru; schemaVersion остаётся 1', () => {
+  const s = schema.createEmptyState(NOW_ISO);
+  assert.equal(s.settings.direction, 'en-ru');
+  assert.equal(s.schemaVersion, 1);
+  assert.deepEqual(Object.keys(s.settings).sort(), ['direction', 'level', 'newPerDay']);
+});
+
+test('createEmptyState: direction независим между вызовами и от DEFAULT_SETTINGS', () => {
+  const a = schema.createEmptyState(NOW_ISO);
+  const b = schema.createEmptyState(NOW_ISO);
+  a.settings.direction = 'ru-en';
+  assert.equal(b.settings.direction, 'en-ru');
+  assert.equal(schema.DEFAULT_SETTINGS.direction, 'en-ru');
 });

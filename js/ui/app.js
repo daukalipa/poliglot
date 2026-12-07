@@ -8,7 +8,7 @@
   var h = ui.dom.h, icon = ui.dom.icon;
   var C = ui.components, P = ui.platform, R = ui.registry, router = ui.router;
   var HINT_KEY = D.schema.UI_KEYS.hideInstallHint;
-  var FORM_PARTS = ['new', 'edit'];
+  var FORM_PARTS = ['new', 'edit', 'bulk'];
   var DAY_START_HOUR = 0; // начало дня — локальная полночь (константа, в настройках не хранится)
 
   var storageInfo = null;

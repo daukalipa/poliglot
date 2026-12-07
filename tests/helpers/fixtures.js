@@ -37,11 +37,19 @@ function emptyState(nowIso) {
   return {
     schemaVersion: 1,
     meta: { createdAt: nowIso, updatedAt: nowIso, lastExportAt: null },
-    settings: { level: 'A1', newPerDay: 10 },
+    settings: { level: 'A1', newPerDay: 10, direction: 'en-ru' },
     progress: {},
     words: [],
     log: {}
   };
+}
+
+// Копия состояния с settings.direction (бэкап-фикстура v1 снята до 1.1.0 и поля не содержит;
+// после санитизации/импорта ожидается direction = 'en-ru').
+function withDirection(state, direction) {
+  const c = deepClone(state);
+  c.settings.direction = direction || 'en-ru';
+  return c;
 }
 
 function loadBackupFixture() {
@@ -92,6 +100,6 @@ module.exports = {
   ROOT: ROOT, FIXTURE_PATH: FIXTURE_PATH, DICT_LOCK_PATH: DICT_LOCK_PATH,
   TODAY: TODAY, NOW_ISO: NOW_ISO, NOW_MS: NOW_MS, LEVELS: LEVELS,
   localDate: localDate, deepClone: deepClone, deepFreeze: deepFreeze,
-  emptyState: emptyState, loadBackupFixture: loadBackupFixture, loadDictLock: loadDictLock,
+  emptyState: emptyState, withDirection: withDirection, loadBackupFixture: loadBackupFixture, loadDictLock: loadDictLock,
   mkWord: mkWord, mkEntry: mkEntry, mkDeck: mkDeck
 };

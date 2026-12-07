@@ -104,9 +104,17 @@
         if (isLevel(lv)) level = lv;
         else warn('settings.level: неизвестный уровень — ' + DEF.level);
       }
+      // direction: отсутствует (данные до 1.1.0) → по умолчанию молча; есть, но невалидно → по умолчанию с предупреждением
+      var dir = own(s, 'direction');
+      var direction = DEF.direction;
+      if (dir !== undefined) {
+        if (typeof dir === 'string' && schema.DIRECTIONS.indexOf(dir) >= 0) direction = dir;
+        else warn('settings.direction: неизвестное направление — ' + DEF.direction);
+      }
       return {
         level: level,
-        newPerDay: setting(own(s, 'newPerDay'), R.newPerDay, DEF.newPerDay, 'settings.newPerDay')
+        newPerDay: setting(own(s, 'newPerDay'), R.newPerDay, DEF.newPerDay, 'settings.newPerDay'),
+        direction: direction
       };
     }
 
@@ -269,9 +277,77 @@
     return false;
   }
 
+  // ---------- вставка списком ----------
+  var LIST_MARKER_RE = /^\s*(?:\d+[.)]\s+|[-•*·]\s+)/;
+  // Разделители в порядке приоритета: строка режется только первым найденным типом
+  var SEPARATORS = [/\t/, /\s*[—–]\s*/, /\s+-\s+/, /=/, /:/, /;/];
+  var CYR_RE = /[\u0400-\u04FF]/;
+  var LAT_RE = /[A-Za-z]/;
+  var NO_PAIR_MSG = 'Нет перевода — используй «слово — перевод»';
+  // Строка длиннее трёх полей с запасом заведомо не пара — в ошибки сразу, без регулярок
+  // (длинные серии пробелов дают квадратичный перебор в разделителях вида \s*—\s*)
+  var MAX_LINE = L.en + L.ru + L.example + 20;
+  var TOO_LONG_MSG = 'Слишком длинная строка';
+
+  // Тот же ключ, что deck.normalizeWord (validate не зависит от deck)
+  function wordKey(s) { return String(s).trim().toLowerCase().replace(/\s+/g, ' '); }
+
+  // Не больше 3 частей: по первым двум вхождениям разделителя, остаток целиком — третья часть
+  function splitLine(line) {
+    for (var i = 0; i < SEPARATORS.length; i++) {
+      var re = SEPARATORS[i];
+      var m = re.exec(line);
+      if (!m) continue;
+      var parts = [line.slice(0, m.index)];
+      var rest = line.slice(m.index + m[0].length);
+      var m2 = re.exec(rest);
+      if (m2) { parts.push(rest.slice(0, m2.index)); parts.push(rest.slice(m2.index + m2[0].length)); }
+      else parts.push(rest);
+      return parts.map(function (p) { return p.trim(); });
+    }
+    return [line.trim()];
+  }
+
+  function onlyCyr(s) { return CYR_RE.test(s) && !LAT_RE.test(s); }
+  function onlyLat(s) { return LAT_RE.test(s) && !CYR_RE.test(s); }
+
+  // parseWordList(text, {level, maxLines}) → {items:[{line, en, ru, example, level}], errors:[{line, text, reason}], tooMany}
+  function parseWordList(input, opts) {
+    var o = isObj(opts) ? opts : {};
+    var level = isLevel(o.level) ? o.level : 'A1';
+    var maxLines = isInt(o.maxLines) && o.maxLines > 0 ? o.maxLines : 500;
+    var lines = typeof input === 'string' ? input.split(/\r\n|\n|\r/) : [];
+    var counted = [];
+    lines.forEach(function (raw, i) {
+      if (raw.length > MAX_LINE) { counted.push({ line: i + 1, raw: raw, tooLong: true }); return; }
+      var t = raw.trim();
+      if (t === '' || t.charAt(0) === '#') return;
+      counted.push({ line: i + 1, raw: raw });
+    });
+    if (counted.length > maxLines) return { items: [], errors: [], tooMany: true };
+    var items = [], errors = [];
+    var firstLine = Object.create(null);
+    counted.forEach(function (c) {
+      function fail(reason) { errors.push({ line: c.line, text: cut(c.raw, 80), reason: reason }); }
+      if (c.tooLong) { fail(TOO_LONG_MSG); return; }
+      var parts = splitLine(c.raw.replace(LIST_MARKER_RE, ''));
+      if (parts.length < 2) { fail(NO_PAIR_MSG); return; }
+      var en = parts[0], ru = parts[1], example = parts.length > 2 ? parts[2] : '';
+      if (onlyCyr(en) && onlyLat(ru)) { var tmp = en; en = ru; ru = tmp; }
+      var f = normalizeWordInput({ en: en, ru: ru, example: example, level: level });
+      if (!f.ok) { fail(f.errors[Object.keys(f.errors)[0]]); return; }
+      var key = wordKey(f.value.en);
+      if (firstLine[key] !== undefined) { fail('Повтор в списке (строка ' + firstLine[key] + ')'); return; }
+      firstLine[key] = c.line;
+      items.push({ line: c.line, en: f.value.en, ru: f.value.ru, example: f.value.example, level: level });
+    });
+    return { items: items, errors: errors, tooMany: false };
+  }
+
   return {
     sanitizeState: sanitizeState,
     normalizeWordInput: normalizeWordInput,
+    parseWordList: parseWordList,
     canAddWord: canAddWord,
     isValidId: isValidId
   };

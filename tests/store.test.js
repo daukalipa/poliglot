@@ -13,7 +13,7 @@ const assert = require('node:assert/strict');
 const store = require('../js/lib/store.js');
 const schemaLib = require('../js/lib/schema.js');
 const { createFakeStorage } = require('./helpers/fake-storage.js');
-const { loadBackupFixture, deepClone, localDate, emptyState, mkEntry, mkWord } = require('./helpers/fixtures.js');
+const { loadBackupFixture, withDirection, deepClone, localDate, emptyState, mkEntry, mkWord } = require('./helpers/fixtures.js');
 
 function setup(initial, opts) {
   const storage = createFakeStorage(initial, opts);
@@ -22,7 +22,8 @@ function setup(initial, opts) {
   return { s: s, storage: storage, clock: clock };
 }
 const withState = (state) => ({ 'poliglot.state': JSON.stringify(state) });
-const fixtureState = () => deepClone(loadBackupFixture().state); // settings.newPerDay = 7, level = A2
+// settings.newPerDay = 7, level = A2; фикстура v1 без direction — после load/санитизации появляется 'en-ru', поэтому ожидаем его сразу
+const fixtureState = () => withDirection(loadBackupFixture().state, 'en-ru');
 const bump = (v) => (d) => { d.settings.newPerDay = v; };
 
 // ---------- API ----------
@@ -46,7 +47,7 @@ test('load: нет ключа → empty, пустое состояние с crea
   const st = s.get();
   assert.equal(st.schemaVersion, 1);
   assert.equal(st.meta.createdAt, localDate(2026, 11, 30, 10, 15).toISOString());
-  assert.deepEqual(st.settings, { level: 'A1', newPerDay: 10 });
+  assert.deepEqual(st.settings, { level: 'A1', newPerDay: 10, direction: 'en-ru' });
   assert.deepEqual(st.progress, {});
   assert.deepEqual(st.words, []);
   assert.deepEqual(st.log, {});

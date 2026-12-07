@@ -5,7 +5,7 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const backup = require('../js/lib/backup.js');
-const { loadBackupFixture, deepClone, deepFreeze, emptyState, mkWord, mkEntry, NOW_ISO } = require('./helpers/fixtures.js');
+const { loadBackupFixture, deepClone, deepFreeze, emptyState, withDirection, mkWord, mkEntry, NOW_ISO } = require('./helpers/fixtures.js');
 
 test('buildBackup: конверт app/kind/schemaVersion/appVersion/exportedAt/state', () => {
   const { state } = loadBackupFixture();
@@ -59,7 +59,7 @@ test('parseBackup: эталонный файл → ok, state без потерь
   const { text, state } = loadBackupFixture();
   const r = backup.parseBackup(text);
   assert.equal(r.ok, true);
-  assert.deepEqual(r.state, state);
+  assert.deepEqual(r.state, withDirection(state, 'en-ru'), 'фикстура v1 без direction → direction = en-ru');
   assert.equal(r.fromVersion, 1);
   assert.deepEqual(r.warnings, []);
   assert.deepEqual(r.summary, backup.summarizeState(state));
@@ -70,14 +70,14 @@ test('parseBackup: round-trip buildBackup → serializeBackup → parseBackup', 
   const text = backup.serializeBackup(backup.buildBackup(state, { nowIso: NOW_ISO, appVersion: '1.0.0' }));
   const r = backup.parseBackup(text);
   assert.equal(r.ok, true);
-  assert.deepEqual(r.state, state);
+  assert.deepEqual(r.state, withDirection(state, 'en-ru'));
 });
 
 test('parseBackup: BOM в начале файла снимается', () => {
   const { text, state } = loadBackupFixture();
   const r = backup.parseBackup('﻿' + text);
   assert.equal(r.ok, true);
-  assert.deepEqual(r.state, state);
+  assert.deepEqual(r.state, withDirection(state, 'en-ru'));
 });
 
 test('parseBackup: слишком большой файл (по умолчанию 5 МБ) → ok:false', () => {
@@ -240,4 +240,46 @@ test('summarizeState: level берётся из settings.level', () => {
   const s = emptyState();
   s.settings.level = 'C1';
   assert.equal(backup.summarizeState(s).level, 'C1');
+});
+
+// ---------- 1.1.0: settings.direction в бэкапах ----------
+test('parseBackup: старый бэкап (1.0.0) без settings.direction импортируется, direction = en-ru, без warnings', () => {
+  const { text, envelope } = loadBackupFixture();
+  assert.equal(envelope.appVersion, '1.0.0');
+  assert.equal('direction' in envelope.state.settings, false);
+  const r = backup.parseBackup(text);
+  assert.equal(r.ok, true);
+  assert.equal(r.state.settings.direction, 'en-ru');
+  assert.deepEqual(r.warnings, []);
+  assert.equal(r.state.settings.level, envelope.state.settings.level);
+  assert.equal(r.state.settings.newPerDay, envelope.state.settings.newPerDay);
+});
+
+test('parseBackup: round-trip сохраняет direction = ru-en (appVersion 1.1.0)', () => {
+  const { state } = loadBackupFixture();
+  const st = withDirection(state, 'ru-en');
+  const env = backup.buildBackup(st, { nowIso: NOW_ISO, appVersion: '1.1.0' });
+  assert.equal(env.appVersion, '1.1.0');
+  assert.equal(env.state.settings.direction, 'ru-en');
+  const r = backup.parseBackup(backup.serializeBackup(env));
+  assert.equal(r.ok, true);
+  assert.equal(r.state.settings.direction, 'ru-en');
+  assert.deepEqual(r.state, st);
+  assert.deepEqual(r.warnings, []);
+});
+
+test('parseBackup: невалидный direction в бэкапе → en-ru с предупреждением, импорт не отклоняется', () => {
+  const { envelope } = loadBackupFixture();
+  const e = deepClone(envelope);
+  e.state.settings.direction = 'sideways';
+  const r = backup.parseBackup(JSON.stringify(e));
+  assert.equal(r.ok, true);
+  assert.equal(r.state.settings.direction, 'en-ru');
+  assert.ok(r.warnings.length >= 1);
+});
+
+test('summarizeState: direction не ломает сводку', () => {
+  const s = emptyState();
+  s.settings.direction = 'ru-en';
+  assert.deepEqual(backup.summarizeState(s), { progress: 0, words: 0, days: 0, level: 'A1' });
 });

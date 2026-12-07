@@ -159,8 +159,11 @@ button, a, input, select, textarea, label, [role="button"] { touch-action: manip
 .visually-hidden { position: absolute !important; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
 .app { min-height: 100vh; min-height: 100dvh; }
+/* overflow-x: clip — улетающая / перетаскиваемая карточка не даёт горизонтальной прокрутки страницы.
+   Именно clip, не hidden: clip не создаёт контейнер прокрутки (sticky-навбар работает) и не сплющивает 3D-переворот */
 .view {
   outline: none;
+  overflow-x: clip;
   padding-bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom) + 28px);
 }
 html.kb-open .view { padding-bottom: 32px; }
@@ -190,15 +193,17 @@ html.is-scrolled .page-large .navbar, html.is-scrolled .page-learn .navbar {
   border-bottom-color: var(--sep);
 }
 .navbar-side { display: flex; align-items: center; min-width: 0; }
-.navbar-right { justify-content: flex-end; gap: 2px; }
+.navbar-left { grid-column: 1; }
+.navbar-right { grid-column: 3; justify-content: flex-end; gap: 2px; }
 .navbar-title {
   margin: 0; font-family: var(--font-display); font-size: 17px; font-weight: 700; letter-spacing: 0.02em; text-align: center;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 50vw;
 }
-.page-large .navbar-title { opacity: 0; transition: opacity 0.2s; }
-html.is-scrolled .page-large .navbar-title { opacity: 1; }
+/* Пока крупный заголовок виден, навбарный схлопнут (max-width: 0) и не отнимает место у «Назад» */
+.page-large .navbar-title { opacity: 0; max-width: 0; transition: opacity 0.2s; }
+html.is-scrolled .page-large .navbar-title { opacity: 1; max-width: 50vw; }
 .nav-back {
-  display: inline-flex; align-items: center; min-height: 44px; max-width: 38vw;
+  display: inline-flex; align-items: center; min-width: 0; min-height: 44px; max-width: 38vw;
   padding-right: 8px; color: var(--accent-text); text-decoration: none; font-size: 17px;
 }
 .nav-back span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -222,7 +227,7 @@ html.is-scrolled .page-large .navbar-title { opacity: 1; }
 .group { margin-top: 26px; }
 .group-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 0 4px 6px; }
 .group-title { margin: 0; font-size: 20px; font-weight: 800; letter-spacing: 0.01em; }
-.form .group-title, .page-compact .group-title, .page-more .group-title, .sheet .group-title {
+.form .group-title, .page-compact .group-title, .page-more .group-title, .page-bulk .group-title, .sheet .group-title {
   font-size: 12.5px; font-weight: 700; color: var(--text2); text-transform: uppercase; letter-spacing: 0.1em; padding-left: 12px;
 }
 .group-action {
@@ -379,6 +384,18 @@ html.is-scrolled .page-large .navbar-title { opacity: 1; }
   background: var(--ink-bg); color: var(--ink-fg); font-size: 13px; font-weight: 900; letter-spacing: 0.04em;
 }
 .level-chip span { font-size: 15px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; }
+/* Переключатель направления карточек: тушевая плашка, у активного языка — оранжевый */
+.dir-chip {
+  position: relative; display: inline-flex; align-items: center; gap: 3px; min-height: 32px; margin-right: 4px;
+  padding: 0 10px; border: 0; border-radius: 16px; background: var(--ink-bg); color: var(--ink-fg);
+  font-size: 12.5px; font-weight: 900; letter-spacing: 0.06em; white-space: nowrap;
+  box-shadow: 0 2px 0 var(--ink-deep); transition: transform 0.1s, box-shadow 0.1s;
+}
+.dir-chip::after { content: ""; position: absolute; inset: -6px -2px; }
+.dir-chip span:first-child { color: var(--accent); }
+.dir-chip i { font-style: normal; font-weight: 700; opacity: 0.7; }
+.dir-chip:active { transform: translateY(2px); box-shadow: 0 0 0 var(--ink-deep); }
+.dir-chip:disabled { opacity: 0.5; }
 .streak {
   display: inline-flex; align-items: center; gap: 4px; min-height: 40px; padding: 0 12px 0 8px; border-radius: 20px;
   font-size: 17px; font-weight: 800; font-variant-numeric: tabular-nums;
@@ -405,7 +422,8 @@ html.is-scrolled .page-large .navbar-title { opacity: 1; }
 .day-bar { margin-top: 8px; }
 
 /* ---------- карточка-свиток (3D-переворот) ----------
-   У предков 3D-сцены нет overflow:hidden, filter, opacity<1 (иначе iOS сплющит переворот). */
+   У предков 3D-сцены нет overflow:hidden/auto/scroll, filter, opacity<1 (иначе iOS сплющит переворот);
+   overflow-x: clip у .view допустим — clip не группирующее свойство. */
 .card-enter { margin-top: 22px; }
 .card-enter.is-next { animation: card-in 0.32s cubic-bezier(0.2, 0.9, 0.3, 1); }
 .scene { position: relative; padding: 12px 14px; -webkit-perspective: 1400px; perspective: 1400px; }
@@ -452,8 +470,33 @@ html.is-scrolled .page-large .navbar-title { opacity: 1; }
 /* translateZ(1px): лицо чуть ближе оборота — iOS не «просвечивает» оборот сквозь лицо при backface-visibility */
 .face-front { -webkit-transform: rotateY(0deg) translateZ(1px); transform: rotateY(0deg) translateZ(1px); }
 .face-back { transform: rotateY(180deg); }
-/* Динамик лежит в .scene поверх лица (вне карточки): место под ним — нижний отступ лица */
+/* Динамик лежит в .scene поверх лица (вне карточки): место под ним — нижний отступ лица.
+   В режиме RU → EN динамик — на обороте (на лице он подсказал бы слово) */
 .scene.has-speak .face-front { padding-bottom: 118px; }
+.scene.has-speak.dir-ru-en .face-front { padding-bottom: 46px; }
+.scene.has-speak.dir-ru-en .face-back { padding-bottom: 118px; }
+
+/* ---------- свайп: обёртка снаружи 3D-элемента ----------
+   pan-y — вертикальную прокрутку делает браузер, горизонтальный жест обрабатывает learn.js */
+.swipe { position: relative; touch-action: pan-y; }
+.swipe.is-dragging { will-change: transform; }
+.swipe.is-returning { transition: transform 0.18s cubic-bezier(0.3, 1.45, 0.55, 1); }
+.swipe.is-flying { transition: transform 0.2s cubic-bezier(0.5, 0, 0.9, 0.5); pointer-events: none; }
+.swipe.is-returning .stamp { transition: opacity 0.18s; }
+/* Штамп-печать: прозрачность меняется только у самой надписи (у предков 3D-сцены opacity не трогаем) */
+.stamp {
+  position: absolute; z-index: 3; top: 96px; pointer-events: none; opacity: 0;
+  padding: 5px 12px 4px; border-radius: 8px; border: 3.5px solid currentColor;
+  font-family: var(--font-display); font-size: 30px; font-weight: 900; letter-spacing: 0.08em; line-height: 1.1; white-space: nowrap;
+  background: rgba(255, 252, 246, 0.82);
+}
+.stamp-know { left: 34px; color: var(--accent-strong); transform: rotate(-14deg); }
+.stamp-unknown { right: 34px; color: var(--ink-bg); transform: rotate(12deg); }
+@media (prefers-color-scheme: dark) {
+  .stamp { background: rgba(20, 18, 16, 0.78); }
+  .stamp-know { color: var(--accent); }
+  .stamp-unknown { color: var(--ink-fg); }
+}
 
 .card-tag {
   position: absolute; top: 26px; left: 0; right: 0; margin: 0 auto; width: -webkit-max-content; width: max-content;
@@ -469,6 +512,10 @@ html.is-scrolled .page-large .navbar-title { opacity: 1; }
 .len-l { font-size: 30px; }
 .len-xl { font-size: 23px; }
 .card-hint { position: absolute; bottom: 26px; left: 0; right: 0; font-size: 13px; color: var(--paper-muted); letter-spacing: 0.02em; }
+.card-hint-swipe { font-weight: 700; letter-spacing: 0.06em; }
+/* Лицо RU → EN: русское слово крупнее, чем перевод на обороте */
+.face-front .card-word-ru.ru-s { font-size: 42px; }
+.face-front .card-word-ru.ru-m { font-size: 34px; }
 .speak-btn {
   position: absolute; z-index: 2; left: 0; right: 0; bottom: 72px; margin: 0 auto;
   width: 54px; height: 54px; display: grid; place-items: center;
@@ -479,6 +526,9 @@ html.is-scrolled .page-large .navbar-title { opacity: 1; }
 }
 /* Перевёрнута — динамика нет (и он не ловит тапы) */
 .scroll-card.is-flipped ~ .speak-btn { opacity: 0; visibility: hidden; pointer-events: none; transition: opacity 0.15s, visibility 0s 0.15s; }
+/* RU → EN: наоборот — скрыт на лице, появляется на обороте после середины переворота */
+.scene.dir-ru-en .speak-btn { opacity: 0; visibility: hidden; pointer-events: none; transition: opacity 0.15s, visibility 0s 0.15s; }
+.scene.dir-ru-en .scroll-card.is-flipped ~ .speak-btn { opacity: 1; visibility: visible; pointer-events: auto; transition: opacity 0.2s 0.25s, visibility 0s 0.25s; }
 .speak-btn .icon { width: 26px; height: 26px; stroke-width: 2.2; }
 .speak-btn:active { transform: translateY(2px); box-shadow: 0 1px 0 var(--ink-deep); }
 .speak-btn.is-playing::after {
@@ -496,7 +546,8 @@ html.is-scrolled .page-large .navbar-title { opacity: 1; }
   max-width: 32ch; padding-top: 14px; border-top: 1.5px dashed var(--paper-edge);
   font-size: 16px; line-height: 1.45; font-style: italic; color: var(--paper-muted); overflow-wrap: anywhere;
 }
-.card-own { position: absolute; bottom: 24px; font-size: 11.5px; font-weight: 800; letter-spacing: 0.12em; text-transform: uppercase; color: var(--accent-text); }
+.card-ru-small { letter-spacing: 0.08em; text-transform: none; font-size: 14px; }
+.card-own { position: absolute; top: 26px; font-size: 11.5px; font-weight: 800; letter-spacing: 0.12em; text-transform: uppercase; color: var(--accent-text); }
 
 .card-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 18px; }
 .card-actions .reveal-btn { grid-column: 1 / -1; }
@@ -599,6 +650,41 @@ input[type="search"]::-webkit-search-decoration { -webkit-appearance: none; }
 .search .icon { width: 18px; height: 18px; color: var(--text2); }
 .search .input { min-height: 44px; padding: 8px 0; }
 
+/* ---------- «Мои слова»: кнопки и «Вставить списком» ---------- */
+/* Две кнопки в ряд; не помещаются (узкий экран, крупный шрифт) — каждая на свою строку, без обрезки текста */
+.words-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
+.words-actions .btn { flex: 1 1 auto; padding: 0 10px; gap: 5px; font-size: 14.5px; white-space: nowrap; }
+.words-actions .btn .icon { width: 18px; height: 18px; }
+.empty-actions { display: flex; flex-direction: column; gap: 10px; width: 100%; max-width: 320px; margin-top: 8px; }
+.bulk-help { padding: 12px 16px 2px; font-size: 14px; line-height: 1.45; color: var(--text2); }
+.bulk-help p { margin: 0; }
+.bulk-help b { color: var(--text); }
+.bulk-sample {
+  margin: 10px 0 0; padding: 10px 12px; border-radius: 12px; background: var(--fill); color: var(--text);
+  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size: 13px; line-height: 1.5;
+  white-space: pre-wrap; overflow-wrap: anywhere;
+}
+.list > .field:has(.bulk-text)::before { display: none; }
+.bulk-text {
+  min-height: calc(8 * 1.45em + 24px); padding: 10px 12px; border-radius: 12px;
+  background: var(--fill); font-size: 16px; line-height: 1.45; white-space: pre-wrap;
+}
+.bulk-text:focus { box-shadow: inset 0 0 0 1.5px var(--accent); }
+.bulk-limit { padding-top: 8px; }
+.bulk-details > summary { list-style: none; }
+.bulk-details > summary::-webkit-details-marker { display: none; }
+.bulk-details > summary .row-chevron { transition: transform 0.2s; }
+.bulk-details[open] > summary .row-chevron { transform: rotate(90deg); }
+.bulk-lines { margin: 0; padding: 2px 16px 12px 58px; font-size: 14px; line-height: 1.4; color: var(--text2); list-style: none; }
+.bulk-lines li { overflow-wrap: anywhere; }
+.bulk-lines li + li { margin-top: 6px; }
+.bulk-lines b { color: var(--text); font-weight: 700; }
+.list > .bulk-errors::before { display: none; }
+.bulk-errors b { color: var(--danger); }
+.bulk-src { display: block; margin-top: 1px; font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size: 12.5px; color: var(--text3); white-space: pre-wrap; }
+.bulk-preview .banners { margin-top: 10px; }
+.bulk-sum-add .row-detail { color: var(--accent-text); font-weight: 800; font-size: 18px; }
+
 .row-detail.badge {
   flex: none; min-width: 34px; padding: 4px 8px; border-radius: 8px; text-align: center;
   font-size: 12px; font-weight: 800; letter-spacing: 0.04em; background: var(--ink-bg); color: var(--ink-fg);
@@ -697,6 +783,13 @@ html.kb-open .sheet-actions { padding-bottom: 12px; }
   .level-code { width: 64px; }
   .len-s { font-size: 40px; }
   .level-chip span { display: none; }
+  .answer-btn { padding: 0 12px; gap: 6px; }
+}
+/* Узкий iPhone: заголовок «Учить» в навбаре только для VoiceOver — место под чипы уровня, направления и серии */
+@media (max-width: 374px) {
+  .page-learn .navbar-title { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .dir-chip { padding: 0 8px; margin-right: 2px; }
+  .streak { padding: 0 10px 0 6px; }
 }
 @media (min-width: 720px) {
   .large-title h1 { font-size: 36px; }
@@ -711,4 +804,5 @@ html.kb-open .sheet-actions { padding-bottom: 12px; }
   .face-back { visibility: hidden; }
   .scroll-card.is-flipped .face-back { visibility: visible; }
   .scroll-card.is-flipped .face-front { visibility: hidden; }
+  .swipe.is-returning, .swipe.is-flying { transition: none; }
 }

@@ -513,3 +513,77 @@ test('css: динамик скрыт на обороте; .card-tag центри
   assert.equal(/(^|[\s;])transform\s*:/.test(tag[1]), false, '.card-tag не должен использовать transform');
   assert.match(css, /\.face-front\s*\{[^}]*translateZ\(1px\)/);
 });
+
+// ---------- 1.1.0 ----------
+test('1.1.0: APP_VERSION = 1.1.0, CACHE_VERSION = poliglot-1.1.0', () => {
+  assert.equal(require('../js/version.js').APP_VERSION, '1.1.0');
+  assert.equal(loadSw().ctx.CACHE_VERSION, 'poliglot-1.1.0');
+});
+
+test('1.1.0: ASSETS по-прежнему 38 — новых файлов нет (логика в существующих модулях)', () => {
+  assert.equal(Array.from(loadSw().ctx.ASSETS).length, 38);
+  assert.equal(walk('js').length + 3 + ICON_FILES.length, 38);
+});
+
+test('1.1.0: learn.js — свайпы на Pointer Events (pointerdown/move/up/cancel), без touch*/mouse* событий', () => {
+  const src = stripComments(read('js/ui/screens/learn.js'));
+  for (const ev of ['pointerdown', 'pointermove', 'pointerup', 'pointercancel']) assert.match(src, new RegExp(ev), 'нет ' + ev);
+  assert.equal(/['"](touchstart|touchmove|touchend|mousedown|mousemove|mouseup)['"]/.test(src), false, 'touch/mouse события вместо Pointer Events');
+});
+
+test('1.1.0: learn.js — клавиши ← / → на обороте, общий answer, reduced-motion', () => {
+  const src = stripComments(read('js/ui/screens/learn.js'));
+  assert.match(src, /ArrowLeft/);
+  assert.match(src, /ArrowRight/);
+  assert.match(src, /prefers-reduced-motion/);
+  assert.match(src, /\banswer\s*\(/);
+});
+
+test('1.1.0: css — touch-action: pan-y у обёртки карточки (вертикальная прокрутка не блокируется)', () => {
+  const css = read('css/app.css');
+  assert.match(css, /touch-action\s*:\s*pan-y/);
+  assert.equal(/touch-action\s*:\s*none/.test(css), false, 'touch-action: none блокирует прокрутку страницы');
+});
+
+test('1.1.0: learn.js — направление карточки (ru-en, settings.direction)', () => {
+  const src = stripComments(read('js/ui/screens/learn.js'));
+  assert.match(src, /ru-en/);
+  assert.match(src, /direction/);
+});
+
+test('1.1.0: more.js — настройка направления карточек', () => {
+  const src = stripComments(read('js/ui/screens/more.js'));
+  assert.match(src, /direction/);
+  assert.match(src, /Направление карточек/);
+});
+
+test('1.1.0: words.js — «Вставить списком», маршрут bulk, parseWordList и splitDuplicates', () => {
+  const src = stripComments(read('js/ui/screens/words.js'));
+  assert.match(src, /Вставить списком/);
+  assert.match(src, /bulk/);
+  assert.match(src, /parseWordList/);
+  assert.match(src, /splitDuplicates/);
+});
+
+test('1.1.0: «Вставить списком» — id своих слов через ids.makeId w', () => {
+  const src = stripComments(read('js/ui/screens/words.js'));
+  assert.match(src, /makeId\(\s*['"]w['"]/);
+});
+
+test('1.1.0: .view — overflow-x: clip (без горизонтальной прокрутки при полёте карточки); у цепочки 3D-сцены нет hidden/auto/scroll', () => {
+  const css = read('css/app.css').replace(/\/\*[\s\S]*?\*\//g, '');
+  const rules = [];
+  css.replace(/([^{}]+)\{([^{}]*)\}/g, (m, sel, body) => { rules.push({ sel: sel.trim(), body: body }); return m; });
+  const view = rules.find((r) => r.sel === '.view');
+  assert.ok(view, 'правило .view');
+  assert.match(view.body, /overflow-x:\s*clip/);
+  // Предки и сама цепочка 3D: .view → .page → .page-content → .card-enter → .swipe → .scene → .scroll-card
+  const chain = ['.view', '.page', '.page-compact', '.page-learn', '.page-content', '.card-enter', '.swipe', '.scene', '.scroll-card'];
+  for (const r of rules) {
+    const sels = r.sel.split(',').map((s) => s.trim());
+    const hit = sels.some((s) => chain.some((c) => s === c || s.startsWith(c + '.') || s.startsWith(c + ':')));
+    if (!hit) continue;
+    assert.doesNotMatch(r.body, /overflow(-[xy])?\s*:\s*(hidden|auto|scroll)/, r.sel + ': overflow сплющит 3D-переворот');
+    assert.doesNotMatch(r.body, /(^|[;\s])filter\s*:/, r.sel + ': filter сплющит 3D-переворот');
+  }
+});

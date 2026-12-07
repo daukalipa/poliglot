@@ -86,3 +86,20 @@ test('parentRoute: #/words/… (new, edit/:id) → #/words', () => {
   assert.equal(route.parentRoute('#/words/edit/w_aaaaaaa1'), '#/words');
   assert.equal(route.parentRoute('#/words/new?level=B1'), '#/words');
 });
+
+// ---------- 1.1.0: #/words/bulk ----------
+test('parseHash: #/words/bulk → words, parts [bulk]', () => {
+  assert.deepEqual(route.parseHash('#/words/bulk'), { section: 'words', parts: ['bulk'], query: {} });
+  assert.deepEqual(route.parseHash('#/words/bulk/'), { section: 'words', parts: ['bulk'], query: {} });
+  assert.deepEqual(route.parseHash('#/words/bulk?level=B1'), { section: 'words', parts: ['bulk'], query: { level: 'B1' } });
+});
+
+test('buildHash: words/bulk и круговой обход', () => {
+  assert.equal(route.buildHash('words', 'bulk'), '#/words/bulk');
+  assert.deepEqual(route.parseHash(route.buildHash('words', 'bulk')), { section: 'words', parts: ['bulk'], query: {} });
+});
+
+test('parentRoute: #/words/bulk → #/words', () => {
+  assert.equal(route.parentRoute('#/words/bulk'), '#/words');
+  assert.equal(route.parentRoute('#/words/bulk?x=1'), '#/words');
+});

@@ -59,11 +59,11 @@ js/ui/app.js
 | `README.md` | Описание и установка | новый |
 | `css/app.css` | Структурные блоки Damu + новая тема, плитки, карточка-свиток | адаптация |
 | `icons/{apple-touch-icon,icon-192,icon-512,icon-maskable-512}.png`, `icons/icon.svg` | Генерируются `tools/make-icons.js` | новый |
-| `js/version.js` | `APP_VERSION = '1.0.0'` | namespace |
+| `js/version.js` | `APP_VERSION = '1.1.0'` | namespace |
 | `js/lib/dates.js`, `format.js`, `ids.js`, `migrations.js` (пустая таблица v1), `swupdate.js` | — | namespace |
 | `js/lib/route.js` | Секции `levels`, `learn`, `words`, `more`; дефолт `learn` | адаптация |
 | `js/lib/schema.js` | Константы и пустое состояние | новый (по образцу) |
-| `js/lib/validate.js` | `sanitizeState`, `normalizeWordInput`, `canAddWord`, `isValidId` | новый (по образцу) |
+| `js/lib/validate.js` | `sanitizeState`, `normalizeWordInput`, `parseWordList` (1.1.0), `canAddWord`, `isValidId` | новый (по образцу) |
 | `js/lib/store.js` | Без `purge`, `scrubSnapshot`, `wipe`; день ротации автокопии с часом 0 | адаптация |
 | `js/lib/backup.js` | Конверт `app:'poliglot'`, сводка, имя файла; без `isBackupDue` | адаптация |
 | `js/lib/srs.js` | Ядро Лейтнера; без массового ввода | адаптация |
@@ -93,12 +93,12 @@ js/ui/app.js
 #/levels
 #/learn
 #/more
-#/words  #/words/new  #/words/edit/:id
+#/words  #/words/new  #/words/edit/:id  #/words/bulk
 ```
 
 - `route.SECTIONS = ['levels','learn','words','more']`. Пустой, неизвестный или мусорный хеш → `{section:'learn', parts:[], query:{}}`, адрес переписывается на `#/learn` через `history.replaceState` (без новой записи истории).
 - `parseHash(hash) → {section, parts, query}`; `buildHash(section, ...parts)` → `'#/section/part1/part2'`, части кодируются `encodeURIComponent`.
-- `parentRoute`: `#/levels`, `#/learn`, `#/more` → `null` (корни); `#/words` → `#/more`; `#/words/…` (new, edit/:id) → `#/words`.
+- `parentRoute`: `#/levels`, `#/learn`, `#/more` → `null` (корни); `#/words` → `#/more`; `#/words/…` (new, edit/:id, bulk) → `#/words`.
 - Вкладки таб-бара: **Уровни, Учить, Ещё**. Для маршрутов `words` подсвечивается «Ещё».
 - Стартовый маршрут — `#/learn`; если `store.load().status === 'empty'` (первый запуск) — редирект на `#/levels`.
 
@@ -155,7 +155,7 @@ js/ui/app.js
 Копия `damu/sw.js` с правками:
 
 ```js
-var CACHE_VERSION = 'poliglot-1.0.0';   // тест сверяет с APP_VERSION
+var CACHE_VERSION = 'poliglot-1.1.0';   // тест сверяет с APP_VERSION
 var ASSETS = [ /* 38 путей без './' */ ];
 ```
 
@@ -235,6 +235,7 @@ manifest-src 'self' file:
 - `<meta viewport … viewport-fit=cover>`; `color-scheme: light dark`; `apple-mobile-web-app-capable`; `apple-mobile-web-app-title="Poliglot"`; `apple-mobile-web-app-status-bar-style=default` (проверить в тёмной теме на устройстве).
 - Sticky-шапка с `env(safe-area-inset-top)`; fixed таб-бар с `env(safe-area-inset-bottom)`; высота `100dvh`; шрифт инпутов ≥16px; `touch-action: manipulation`; тач-зоны ≥44px.
 - **Карточка-свиток**: `div role="button"`; 3D-переворот: `-webkit-backface-visibility` на гранях; у предков 3D-сцены нет `overflow:hidden`, `filter`, `opacity<1`; `prefers-reduced-motion` — без поворота. Размер шрифта слова — класс по длине.
+- **Свайпы (1.1.0)**: структура `.card-enter > .swipe > .scene > (.scroll-card, .speak-btn)` + штампы в `.swipe`. Pointer Events (`pointerdown/move/up/cancel`, без touch*/mouse*) и сдвиг/наклон — на обёртке `.swipe`, снаружи 3D-элемента; `touch-action: pan-y` (не `none`) — вертикальная прокрутка не блокируется. `opacity` меняется только у штампов. Алгоритм — [LOGIC.md §9](LOGIC.md).
 - Текст на оранжевой кнопке — чёрный (контраст). Иконки динамика и огня — SVG из спрайта.
 - Стиль — **оригинальный** аниме-ниндзя. Можно: сюрикен, свиток, тушь, печать (ханко). **Нельзя**: персонажи, повязки с пластиной, спираль и лист, красные облака на чёрном, глаза с узором, «忍» на пластине, термины франшизы Naruto.
 

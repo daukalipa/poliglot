@@ -10,7 +10,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const validate = require('../js/lib/validate.js');
 const schema = require('../js/lib/schema.js');
-const { deepClone, deepFreeze, loadBackupFixture, emptyState, mkWord, mkEntry } = require('./helpers/fixtures.js');
+const { deepClone, deepFreeze, loadBackupFixture, emptyState, withDirection, mkWord, mkEntry } = require('./helpers/fixtures.js');
 
 const RU = /[а-яё]/i;
 const E = () => emptyState();
@@ -21,7 +21,8 @@ test('sanitizeState: фикстура backup-v1 проходит без warnings
   const r = validate.sanitizeState(deepClone(state));
   assert.equal(r.fatal, null);
   assert.deepEqual(r.warnings, []);
-  assert.deepEqual(r.state, state);
+  // фикстура v1 снята до 1.1.0 (без settings.direction): поле достраивается молча
+  assert.deepEqual(r.state, withDirection(state, 'en-ru'));
 });
 
 test('sanitizeState: пустое состояние проходит без warnings', () => {
@@ -57,7 +58,7 @@ test('sanitizeState: одного известного ключа достато
     assert.deepEqual(r.state.progress, {}, key);
     assert.deepEqual(r.state.words, [], key);
     assert.deepEqual(r.state.log, {}, key);
-    assert.deepEqual(r.state.settings, { level: 'A1', newPerDay: 10 }, key);
+    assert.deepEqual(r.state.settings, { level: 'A1', newPerDay: 10, direction: 'en-ru' }, key);
     assert.equal(r.state.schemaVersion, 1, key);
   }
 });
@@ -504,4 +505,375 @@ test('isValidId: префикс b — встроенные, w — свои', () 
     assert.equal(validate.isValidId(bad, 'b'), false, String(bad));
     assert.equal(validate.isValidId(bad, 'w'), false, String(bad));
   }
+});
+
+// ---------- 1.1.0: settings.direction ----------
+test('sanitizeState: settings.direction — допустимые значения сохраняются без warnings', () => {
+  for (const dir of schema.DIRECTIONS) {
+    const s = E(); s.settings.direction = dir;
+    const r = validate.sanitizeState(s);
+    assert.equal(r.state.settings.direction, dir);
+    assert.deepEqual(r.warnings, [], dir);
+  }
+});
+
+test('sanitizeState: settings.direction отсутствует → en-ru без warnings (старые данные и бэкапы)', () => {
+  const s = E(); delete s.settings.direction;
+  const r = validate.sanitizeState(s);
+  assert.equal(r.fatal, null);
+  assert.equal(r.state.settings.direction, 'en-ru');
+  assert.deepEqual(r.warnings, []);
+});
+
+test('sanitizeState: settings.direction невалидно → en-ru с предупреждением', () => {
+  for (const bad of ['ru_en', 'RU-EN', 'en-ru ', '', 'de-ru', 42, true, {}, []]) {
+    const s = E(); s.settings.direction = bad;
+    const r = validate.sanitizeState(s);
+    assert.equal(r.state.settings.direction, 'en-ru', JSON.stringify(bad));
+    assert.ok(r.warnings.length >= 1, 'нет warning для ' + JSON.stringify(bad));
+  }
+});
+
+test('sanitizeState: невалидный direction не затрагивает level и newPerDay', () => {
+  const s = E(); s.settings.direction = 'zz'; s.settings.level = 'B2'; s.settings.newPerDay = 25;
+  const r = validate.sanitizeState(s);
+  assert.deepEqual(r.state.settings, { level: 'B2', newPerDay: 25, direction: 'en-ru' });
+});
+
+test('sanitizeState: секция settings отсутствует целиком → в том числе direction = en-ru', () => {
+  const s = E(); delete s.settings;
+  assert.equal(validate.sanitizeState(s).state.settings.direction, 'en-ru');
+});
+
+test('sanitizeState: бэкап-фикстура v1 (без direction) → en-ru, остальные настройки целы', () => {
+  const { state } = loadBackupFixture();
+  assert.equal('direction' in state.settings, false, 'фикстура должна оставаться v1 без direction');
+  const r = validate.sanitizeState(deepClone(state));
+  assert.equal(r.state.settings.direction, 'en-ru');
+  assert.equal(r.state.settings.newPerDay, state.settings.newPerDay);
+  assert.equal(r.state.settings.level, state.settings.level);
+  assert.deepEqual(r.warnings, []);
+});
+
+test('sanitizeState: direction идемпотентен (ru-en переживает повторную санитизацию)', () => {
+  const s = E(); s.settings.direction = 'ru-en';
+  const a = validate.sanitizeState(s);
+  const b = validate.sanitizeState(deepClone(a.state));
+  assert.deepEqual(b.state, a.state);
+  assert.deepEqual(b.warnings, []);
+  assert.equal(b.state.settings.direction, 'ru-en');
+});
+
+// ---------- 1.1.0: parseWordList ----------
+const deck11 = require('../js/lib/deck.js');
+const PWL = (text, opts) => validate.parseWordList(text, opts);
+const pair = (r, i) => { const x = r.items[i || 0]; return [x.en, x.ru, x.example]; };
+
+test('parseWordList: форма результата {items, errors, tooMany}; пустой ввод — всё пусто', () => {
+  for (const t of ['', '   ', '\n\n', '# только комментарий', '\r\n\r\n']) {
+    assert.deepEqual(PWL(t), { items: [], errors: [], tooMany: false }, JSON.stringify(t));
+  }
+});
+
+test('parseWordList: элемент {line, en, ru, example, level}; example по умолчанию пустой, level по умолчанию A1', () => {
+  const r = PWL('cat — кошка');
+  assert.deepEqual(r.items, [{ line: 1, en: 'cat', ru: 'кошка', example: '', level: 'A1' }]);
+  assert.deepEqual(r.errors, []);
+  assert.equal(r.tooMany, false);
+});
+
+test('parseWordList: level берётся из opts', () => {
+  for (const level of schema.LEVELS) {
+    const r = PWL('cat — кошка\ndog — собака', { level });
+    assert.deepEqual(r.items.map((x) => x.level), [level, level]);
+  }
+});
+
+test('parseWordList: каждый разделитель по отдельности', () => {
+  const cases = {
+    'tab': 'cat\tкошка', 'длинное тире с пробелами': 'cat — кошка', 'среднее тире с пробелами': 'cat – кошка',
+    'длинное тире без пробелов': 'cat—кошка', 'среднее тире без пробелов': 'cat–кошка',
+    'дефис с пробелами': 'cat - кошка', 'равно': 'cat = кошка', 'равно без пробелов': 'cat=кошка',
+    'двоеточие': 'cat: кошка', 'двоеточие без пробела': 'cat:кошка', 'точка с запятой': 'cat; кошка', 'точка с запятой без пробела': 'cat;кошка'
+  };
+  for (const [name, line] of Object.entries(cases)) {
+    const r = PWL(line);
+    assert.deepEqual(r.errors, [], name);
+    assert.deepEqual(pair(r), ['cat', 'кошка', ''], name);
+  }
+});
+
+test('parseWordList: части trim-ятся', () => {
+  const r = PWL('   cat   \t   кошка   \t   The cat sleeps.   ');
+  assert.deepEqual(pair(r), ['cat', 'кошка', 'The cat sleeps.']);
+});
+
+test('parseWordList: приоритет разделителей tab > тире > « - » > = > : > ;', () => {
+  const order = [
+    ['well-known\tизвестный — очень', ['well-known', 'известный — очень']],       // tab побеждает тире
+    ['cat — кошка - животное', ['cat', 'кошка - животное']],                      // тире побеждает « - »
+    ['cat – кошка = животное', ['cat', 'кошка = животное']],                      // среднее тире побеждает =
+    ['cat - кошка = животное', ['cat', 'кошка = животное']],                      // « - » побеждает =
+    ['cat = кошка: животное', ['cat', 'кошка: животное']],                        // = побеждает :
+    ['cat: кошка; животное', ['cat', 'кошка; животное']],                         // : побеждает ;
+    ['cat\tкошка: животное = зверь', ['cat', 'кошка: животное = зверь']]          // tab побеждает всё
+  ];
+  for (const [line, [en, ru]] of order) {
+    const r = PWL(line);
+    assert.deepEqual(r.errors, [], line);
+    assert.deepEqual(pair(r).slice(0, 2), [en, ru], line);
+    assert.equal(r.items[0].example, '', line);
+  }
+});
+
+test('parseWordList: дефис без пробелов — часть слова (well-known, ice-cream)', () => {
+  assert.deepEqual(pair(PWL('well-known — известный')), ['well-known', 'известный', '']);
+  assert.deepEqual(pair(PWL('well-known - известный')), ['well-known', 'известный', '']);
+  assert.deepEqual(pair(PWL('ice-cream: мороженое')), ['ice-cream', 'мороженое', '']);
+  assert.deepEqual(pair(PWL('well-known\tизвестный')), ['well-known', 'известный', '']);
+  assert.deepEqual(pair(PWL('mother-in-law = свекровь')), ['mother-in-law', 'свекровь', '']);
+});
+
+test('parseWordList: строка только с дефисом без пробелов — нет разделителя → ошибка «Нет перевода»', () => {
+  const r = PWL('well-known');
+  assert.deepEqual(r.items, []);
+  assert.equal(r.errors.length, 1);
+  assert.match(r.errors[0].reason, /Нет перевода/);
+});
+
+test('parseWordList: три части → example; лишние разделители остаются в example', () => {
+  assert.deepEqual(pair(PWL('cat — кошка — The cat sleeps.')), ['cat', 'кошка', 'The cat sleeps.']);
+  assert.deepEqual(pair(PWL('cat\tкошка\tThe cat sleeps.')), ['cat', 'кошка', 'The cat sleeps.']);
+  assert.deepEqual(pair(PWL('cat = кошка = The cat sleeps.')), ['cat', 'кошка', 'The cat sleeps.']);
+  assert.deepEqual(pair(PWL('cat; кошка; The cat sleeps.')), ['cat', 'кошка', 'The cat sleeps.']);
+  assert.deepEqual(pair(PWL('cat — кошка — The cat — a pet — sleeps.')), ['cat', 'кошка', 'The cat — a pet — sleeps.']);
+  assert.deepEqual(pair(PWL('cat: кошка: A: B')), ['cat', 'кошка', 'A: B']);
+});
+
+test('parseWordList: два разделителя другого (низшего) типа не режут строку', () => {
+  // приоритетный тип — тире (одно вхождение); « = » внутри перевода остаётся его частью
+  assert.deepEqual(pair(PWL('x — игрек = зет')), ['x', 'игрек = зет', '']);
+});
+
+test('parseWordList: маркеры списка снимаются', () => {
+  const lines = ['1. cat — кошка', '2) dog — собака', '- fish — рыба', '• bird — птица', '* ant — муравей', '· bee — пчела',
+    '  3. cow — корова', '12) pig — свинья', '  - owl — сова'];
+  const r = PWL(lines.join('\n'));
+  assert.deepEqual(r.errors, []);
+  assert.deepEqual(r.items.map((x) => x.en), ['cat', 'dog', 'fish', 'bird', 'ant', 'bee', 'cow', 'pig', 'owl']);
+  assert.deepEqual(r.items.map((x) => x.line), [1, 2, 3, 4, 5, 6, 7, 8, 9]);
+});
+
+test('parseWordList: дефис-маркер только с пробелом после; «-cat» — не маркер', () => {
+  assert.equal(pair(PWL('-cat — кошка'))[0], '-cat');
+  assert.equal(pair(PWL('- cat — кошка'))[0], 'cat');
+});
+
+test('parseWordList: маркер снимается один раз и только в начале строки', () => {
+  assert.equal(pair(PWL('1. 2) cat — кошка'))[0], '2) cat');
+  assert.deepEqual(pair(PWL('cat — 1. кошка')), ['cat', '1. кошка', '']);
+});
+
+test('parseWordList: пустые строки и строки с «#» пропускаются молча, номера строк считаются по исходному тексту', () => {
+  const text = '# мой список\n\ncat — кошка\n   \n# другой комментарий\ndog — собака\n';
+  const r = PWL(text);
+  assert.deepEqual(r.errors, []);
+  assert.deepEqual(r.items.map((x) => [x.line, x.en]), [[3, 'cat'], [6, 'dog']]);
+});
+
+test('parseWordList: переводы строк CRLF, LF, CR и смешанные', () => {
+  for (const nl of ['\r\n', '\n', '\r']) {
+    const r = PWL(['cat — кошка', 'dog — собака', 'fish — рыба'].join(nl));
+    assert.deepEqual(r.items.map((x) => [x.line, x.en]), [[1, 'cat'], [2, 'dog'], [3, 'fish']], JSON.stringify(nl));
+    assert.deepEqual(r.errors, []);
+  }
+  const mixed = PWL('cat — кошка\r\ndog — собака\rfish — рыба\nbird — птица');
+  assert.deepEqual(mixed.items.map((x) => x.line), [1, 2, 3, 4]);
+  assert.equal(mixed.items.every((x) => !/[\r\n]/.test(x.en + x.ru + x.example)), true);
+});
+
+test('parseWordList: автоперестановка — первая часть кириллица, вторая латиница → en/ru меняются местами', () => {
+  assert.deepEqual(pair(PWL('кошка — cat')), ['cat', 'кошка', '']);
+  assert.deepEqual(pair(PWL('кошка = cat')), ['cat', 'кошка', '']);
+  assert.deepEqual(pair(PWL('кошка\tcat\tThe cat sleeps.')), ['cat', 'кошка', 'The cat sleeps.']);
+  assert.deepEqual(pair(PWL('Ёжик: hedgehog')), ['hedgehog', 'Ёжик', '']);
+});
+
+test('parseWordList: без перестановки, если условие не выполнено', () => {
+  assert.deepEqual(pair(PWL('cat — кошка')), ['cat', 'кошка', '']);          // уже правильный порядок
+  assert.deepEqual(pair(PWL('cat — dog')), ['cat', 'dog', '']);              // обе латиница
+  assert.deepEqual(pair(PWL('кошка — собака')), ['кошка', 'собака', '']);    // обе кириллица
+  assert.deepEqual(pair(PWL('роутер Wi-Fi — router')), ['роутер Wi-Fi', 'router', '']);   // в первой части и кириллица, и латиница
+  assert.deepEqual(pair(PWL('кошка — cat кот')), ['кошка', 'cat кот', '']);  // во второй и латиница, и кириллица
+  assert.deepEqual(pair(PWL('123 — 456')), ['123', '456', '']);              // ни букв, ни перестановки
+});
+
+test('parseWordList: после автоперестановки пара проходит те же правила, что форма (лимиты)', () => {
+  const longEn = 'x'.repeat(61);
+  const r = PWL('кошка — ' + longEn);
+  assert.deepEqual(r.items, []);
+  assert.equal(r.errors.length, 1);
+});
+
+test('parseWordList: нет перевода — одна часть, без разделителя', () => {
+  const r = PWL('hello\nworld');
+  assert.deepEqual(r.items, []);
+  assert.deepEqual(r.errors.map((e) => e.line), [1, 2]);
+  assert.deepEqual(r.errors.map((e) => e.text), ['hello', 'world']);
+  for (const e of r.errors) assert.match(e.reason, /Нет перевода/);
+});
+
+test('parseWordList: текст ошибки подсказывает формат «слово — перевод»', () => {
+  const r = PWL('hello');
+  assert.match(r.errors[0].reason, /слово — перевод/);
+});
+
+test('parseWordList: пустая часть (en или ru) → ошибка с текстом из normalizeWordInput', () => {
+  for (const line of ['cat — ', ' — кошка', 'cat\t', '\tкошка']) {
+    const r = PWL(line);
+    assert.deepEqual(r.items, [], JSON.stringify(line));
+    assert.equal(r.errors.length, 1, JSON.stringify(line));
+    assert.equal(typeof r.errors[0].reason, 'string');
+    assert.ok(r.errors[0].reason.length > 0);
+    assert.equal(r.errors[0].line, 1);
+  }
+});
+
+test('parseWordList: reason — первый текст ошибки normalizeWordInput', () => {
+  const tooLong = 'x'.repeat(61);
+  const r = PWL(tooLong + ' — слово');
+  const expected = Object.values(validate.normalizeWordInput({ en: tooLong, ru: 'слово', example: '', level: 'A1' }).errors)[0];
+  assert.equal(r.errors.length, 1);
+  assert.equal(r.errors[0].reason, expected);
+  assert.equal(r.errors[0].line, 1);
+});
+
+test('parseWordList: слишком длинные ru и example тоже ошибки; ровно лимит — можно', () => {
+  const ru121 = 'я'.repeat(121), ex201 = 'e'.repeat(201);
+  assert.equal(PWL('cat — ' + ru121).errors.length, 1);
+  assert.equal(PWL('cat — кошка — ' + ex201).errors.length, 1);
+  const ok = PWL('x'.repeat(60) + ' — ' + 'я'.repeat(120) + ' — ' + 'e'.repeat(200));
+  assert.deepEqual(ok.errors, []);
+  assert.equal(ok.items.length, 1);
+});
+
+test('parseWordList: error.text — исходная строка, обрезанная до 80 символов', () => {
+  const short = PWL('hello');
+  assert.equal(short.errors[0].text, 'hello');
+  const line = 'x'.repeat(100) + ' — слово';
+  const r = PWL(line);
+  assert.equal(r.errors[0].text, line.slice(0, 80));
+  assert.equal(r.errors[0].text.length, 80);
+  const marked = PWL('7. hello');
+  assert.equal(marked.errors[0].text, '7. hello', 'text — исходная строка, с маркером');
+});
+
+test('parseWordList: ошибки и валидные строки вперемешку — порядок и номера строк', () => {
+  const r = PWL(['cat — кошка', 'hello', '', 'dog = собака', 'x'.repeat(61) + ' — слово', '# c', 'fish; рыба'].join('\n'));
+  assert.deepEqual(r.items.map((x) => [x.line, x.en]), [[1, 'cat'], [4, 'dog'], [7, 'fish']]);
+  assert.deepEqual(r.errors.map((e) => e.line), [2, 5]);
+  assert.equal(r.tooMany, false);
+});
+
+test('parseWordList: повтор внутри списка — остаётся первый, повтор → ошибка «Повтор в списке (строка N)»', () => {
+  const r = PWL('cat — кошка\ndog — собака\nCAT   — кот\ncat — котик');
+  assert.deepEqual(r.items.map((x) => [x.line, x.en, x.ru]), [[1, 'cat', 'кошка'], [2, 'dog', 'собака']]);
+  assert.deepEqual(r.errors.map((e) => e.line), [3, 4]);
+  for (const e of r.errors) assert.match(e.reason, /Повтор в списке \(строка \d+\)/);
+});
+
+test('parseWordList: повтор считается по normalizeWord(en): регистр и пробелы', () => {
+  const r = PWL('Give up — сдаваться\n  give    UP\\t сдаться');
+  assert.equal(r.items.length, 1);
+  assert.equal(r.errors.length, 1);
+  assert.equal(r.errors[0].line, 2);
+  assert.equal(deck11.normalizeWord('  give    UP'), 'give up');
+});
+
+test('parseWordList: повтор после автоперестановки тоже ловится', () => {
+  const r = PWL('cat — кошка\nкот — cat');
+  assert.equal(r.items.length, 1);
+  assert.equal(r.errors.length, 1);
+  assert.equal(r.errors[0].line, 2);
+});
+
+test('parseWordList: ровно maxLines (500) строк — можно; 501 → tooMany, items и errors пусты', () => {
+  const mk = (n) => Array.from({ length: n }, (_, i) => 'w' + i.toString(36) + ' — слово' + i).join('\n');
+  const ok = PWL(mk(500));
+  assert.equal(ok.tooMany, false);
+  assert.equal(ok.items.length, 500);
+  assert.deepEqual(ok.errors, []);
+  const many = PWL(mk(501));
+  assert.equal(many.tooMany, true);
+  assert.deepEqual(many.items, []);
+  assert.deepEqual(many.errors, []);
+});
+
+test('parseWordList: пустые строки и комментарии в лимит строк не входят; строки с ошибками входят', () => {
+  const valid = Array.from({ length: 500 }, (_, i) => 'w' + i.toString(36) + ' — слово' + i);
+  const padded = valid.concat(['', '   ', '# комментарий', '']).join('\n');
+  const a = PWL(padded);
+  assert.equal(a.tooMany, false);
+  assert.equal(a.items.length, 500);
+  const b = PWL(valid.concat(['hello']).join('\n'));   // 501-я учитываемая строка — с ошибкой
+  assert.equal(b.tooMany, true);
+  assert.deepEqual(b.items, []);
+  assert.deepEqual(b.errors, []);
+});
+
+test('parseWordList: opts.maxLines настраивает порог', () => {
+  const text = 'a — а\nb — б\nc — в';
+  assert.equal(PWL(text, { maxLines: 3 }).tooMany, false);
+  assert.equal(PWL(text, { maxLines: 3 }).items.length, 3);
+  const r = PWL(text, { maxLines: 2 });
+  assert.equal(r.tooMany, true);
+  assert.deepEqual(r.items, []);
+});
+
+test('parseWordList: не зависит от глобального состояния и повторяем (чистая функция)', () => {
+  const text = '1. cat — кошка\nкот — cat\nhello';
+  assert.deepEqual(PWL(text, { level: 'B1' }), PWL(text, { level: 'B1' }));
+});
+
+test('parseWordList: элементы годятся для normalizeWordInput (все валидные пары проходят форму)', () => {
+  const r = PWL('cat — кошка — The cat sleeps.\nкот — cat2\nwell-known: известный', { level: 'B2' });
+  assert.deepEqual(r.errors, []);
+  for (const it of r.items) {
+    const f = validate.normalizeWordInput({ en: it.en, ru: it.ru, example: it.example, level: it.level });
+    assert.equal(f.ok, true);
+    assert.deepEqual(f.value, { en: it.en, ru: it.ru, example: it.example, level: it.level });
+  }
+});
+
+// ---------- 1.1.0: защита от слишком длинных строк ----------
+const MAX_LINE = schema.LIMITS.en + schema.LIMITS.ru + schema.LIMITS.example + 20;
+
+test('parseWordList: строка из 40 000 пробелов — быстро и в errors «Слишком длинная строка»', () => {
+  const t0 = Date.now();
+  const r = PWL('cat — кошка\n' + ' '.repeat(40000) + '\ndog — собака');
+  const ms = Date.now() - t0;
+  assert.ok(ms < 50, 'разбор занял ' + ms + ' мс');
+  assert.deepEqual(r.items.map((x) => x.en), ['cat', 'dog']);
+  assert.equal(r.errors.length, 1);
+  assert.equal(r.errors[0].line, 2);
+  assert.equal(r.errors[0].reason, 'Слишком длинная строка');
+  assert.ok(r.errors[0].text.length <= 80);
+});
+
+test('parseWordList: «a + 40 000 пробелов + b» (риск квадратичного перебора регулярок) — быстро и ошибка', () => {
+  const t0 = Date.now();
+  const r = PWL('a' + ' '.repeat(40000) + 'b');
+  const ms = Date.now() - t0;
+  assert.ok(ms < 50, 'разбор занял ' + ms + ' мс');
+  assert.deepEqual(r.items, []);
+  assert.deepEqual(r.errors.map((e) => e.reason), ['Слишком длинная строка']);
+});
+
+test('parseWordList: граница длины строки — ровно MAX разбирается, MAX+1 — «Слишком длинная строка»', () => {
+  const pad = (n) => 'cat — кошка — ' + 'x'.repeat(n - 'cat — кошка — '.length);
+  const ok = PWL(pad(MAX_LINE));
+  assert.ok(ok.errors.every((e) => e.reason !== 'Слишком длинная строка'), 'строка ровно MAX — не «слишком длинная»');
+  const bad = PWL(pad(MAX_LINE + 1));
+  assert.deepEqual(bad.errors.map((e) => e.reason), ['Слишком длинная строка']);
+  assert.deepEqual(bad.items, []);
 });

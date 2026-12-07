@@ -31,7 +31,7 @@
 {
   "schemaVersion": 1,
   "meta": { "createdAt": "2026-12-01T08:00:00.000Z", "updatedAt": "2026-12-01T10:15:00.000Z", "lastExportAt": null },
-  "settings": { "level": "A1", "newPerDay": 10 },
+  "settings": { "level": "A1", "newPerDay": 10, "direction": "en-ru" },
   "progress": {
     "b_apple":   { "box": 2, "due": "2026-12-04", "lastReviewed": "2026-12-01", "reps": 2, "lapses": 0 },
     "b_give-up": { "box": 1, "due": "2026-12-02", "lastReviewed": "2026-12-01", "reps": 3, "lapses": 1 },
@@ -53,6 +53,7 @@
 | `meta.lastExportAt` | ISO \| null | Поле сохраняется «как в Damu»; напоминания о бэкапе нет. |
 | `settings.level` | один из `LEVELS` | `'A1'|'A2'|'B1'|'B2'|'C1'`; по умолчанию `'A1'`. |
 | `settings.newPerDay` | целое 0..100 | Лимит новых карточек в день; по умолчанию 10. Меню в UI: 0, 5, 10, 15, 20, 30, 50. |
+| `settings.direction` | один из `DIRECTIONS` | С 1.1.0. `'en-ru'` — на лице английское слово (по умолчанию), `'ru-en'` — на лице перевод. Поле необязательное: в данных и бэкапах до 1.1.0 его нет → `'en-ru'`, `schemaVersion` остаётся 1. Прогресс общий для обоих направлений (один id — одна запись). |
 | `progress` | `{cardId: entry}` | Ключ — id встроенного (`b_…`) или своего (`w_…`) слова. |
 | `progress[id].box` | целое 1..6 | Коробка Лейтнера. |
 | `progress[id].due` | dateKey | Когда карточка в очереди повторов. |
@@ -62,7 +63,7 @@
 | `words[]` | массив своих слов | `{id, en, ru, example, level, createdAt}`; `example` необязателен (пустая строка). |
 | `log` | `{dateKey: {new, reviews}}` | `new` — первые ответы по новым карточкам; `reviews` — первые ответы по карточкам с `due`. Повторные показы (retry) не считаются. Нет записи = день без ответов. |
 
-`DEFAULT_SETTINGS = {level:'A1', newPerDay:10}`. `createEmptyState(nowIso)` → `{schemaVersion:1, meta:{createdAt:nowIso, updatedAt:nowIso, lastExportAt:null}, settings:{...DEFAULT_SETTINGS}, progress:{}, words:[], log:{}}`; проходит `sanitizeState` без warnings.
+`DIRECTIONS = ['en-ru', 'ru-en']` (заморожен). `DEFAULT_SETTINGS = {level:'A1', newPerDay:10, direction:'en-ru'}`. `createEmptyState(nowIso)` → `{schemaVersion:1, meta:{createdAt:nowIso, updatedAt:nowIso, lastExportAt:null}, settings:{...DEFAULT_SETTINGS}, progress:{}, words:[], log:{}}`; проходит `sanitizeState` без warnings.
 
 ## Лимиты
 
@@ -96,12 +97,15 @@
 
 - **meta** — как в Damu (`createdAt`/`updatedAt` ISO, иначе подставляются; `lastExportAt` ISO или `null`).
 - **settings.newPerDay**: не число → 10; округление, зажим в 0..100. **settings.level** не из `LEVELS` → `'A1'` с предупреждением.
+- **settings.direction**: нет поля (данные и бэкапы до 1.1.0) → `'en-ru'` **без** предупреждения; есть, но не строка из `DIRECTIONS` (`'RU-EN'`, `'en-ru '`, `42`, `{}`…) → `'en-ru'` с предупреждением. Импорт из-за этого не отклоняется.
 - **progress**: ключ проходит `schema.isCardId` (иначе отброс; `__proto__`/`constructor`/`prototype` не переносятся, `Object.prototype` не загрязняется). Значение — объект с целым `box` 1..6 и валидной `due`, иначе запись отбрасывается. `lastReviewed` — валидная дата или `null`; `reps`, `lapses` — целые ≥0, иначе 0. Сверх `maxProgress` — отброс с предупреждением. **Со словарём не сверяется.**
 - **words[]**: id проходит `CUSTOM_ID_RE` (префикс `w`); `en` и `ru` обязательны и непусты после trim (иначе отброс), обрезка по лимитам (60/120); `example` необязателен, обрезка до 200; `level` не из `LEVELS` → `settings.level`; `createdAt` ISO, иначе `meta.createdAt`. Дубли id — остаётся первый. Потолок `maxWords`.
 - **log**: ключи — валидные даты; значения `{new, reviews}` — целые ≥0 (иначе 0); дни, где оба 0, не хранятся; сверх `maxLogDays` остаются самые поздние.
 - Числа приводятся к диапазону или запись отбрасывается (число отброшенного попадает в warnings и превью импорта).
 
 `validate.normalizeWordInput(form) → {ok, errors:{field:msg}, value:{en, ru, example, level}}`: `en`, `ru` — trim, обязательны, ≤60 / ≤120; `example` — trim, ≤200, необязателен; `level` — из `LEVELS` (иначе ошибка); сообщения на русском. `validate.canAddWord(words)` — `words.length < LIMITS.maxWords`. Дубль по колоде проверяет UI через `deck.findDuplicate` (подтверждение «Такое слово уже есть»), не `normalizeWordInput`.
+
+`validate.parseWordList(text, {level, maxLines}) → {items, errors, tooMany}` — разбор текста «Вставить списком» (алгоритм — [LOGIC.md §13](LOGIC.md)). Каждая пара проходит `normalizeWordInput`, поэтому лимиты те же, что у формы. Запись — одним `store.update`, `id` — `ids.makeId('w', base + i, …)`, `createdAt` = базовое время + `i` мс (в колоде и очереди порядок списка сохраняется; в «Моих словах» список показан от новых к старым), `example` — `''`, если его нет. Строка длиннее `LIMITS.en + LIMITS.ru + LIMITS.example + 20` — ошибка «Слишком длинная строка».
 
 ## Миграции
 

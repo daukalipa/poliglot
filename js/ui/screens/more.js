@@ -1,4 +1,4 @@
-// «Ещё»: свои слова, новых слов в день, резервные копии (экспорт/импорт файлом и текстом, откат импорта),
+// «Ещё»: свои слова, новых слов в день, направление карточек, резервные копии (экспорт/импорт файлом и текстом, откат импорта),
 // сброс прогресса уровня, произношение (подсказка про беззвучный режим), установка, версия и обновление.
 (function (root) {
   'use strict';
@@ -97,7 +97,7 @@
         C.row({ icon: 'words', tone: 'ink', title: 'Мои слова', detail: String(ctx.state.words.length), href: '#/words' }),
         C.row({ icon: 'levels', tone: 'accent', title: 'Уровень', detail: s.level + ' · ' + D.schema.RANKS[s.level], href: '#/levels' })
       ]),
-      C.group({ title: 'Обучение', footer: 'Общий лимит новых слов на день, на всех уровнях. Повторы приходят всегда.' }, [
+      C.group({ title: 'Обучение', footer: 'Общий лимит новых слов на день, на всех уровнях. Повторы приходят всегда. Направление — какой язык на лицевой стороне карточки; прогресс общий.' }, [
         C.inlineField({
           icon: 'target', tone: 'accent', label: 'Новых в день',
           control: C.select({
@@ -106,6 +106,17 @@
               var n = parseInt(v, 10);
               if (!isFinite(n)) return;
               if (app.write(function (d) { d.settings.newPerDay = n; })) C.toast('Сохранено', { duration: 1200 });
+            }
+          })
+        }),
+        C.inlineField({
+          icon: 'scroll', tone: 'ink', label: 'Направление карточек',
+          control: C.select({
+            value: s.direction === 'ru-en' ? 'ru-en' : 'en-ru', disabled: ro, ariaLabel: 'Направление карточек',
+            options: [{ value: 'en-ru', label: 'EN → RU' }, { value: 'ru-en', label: 'RU → EN' }],
+            onChange: function (v) {
+              if (D.schema.DIRECTIONS.indexOf(v) < 0) return;
+              if (app.write(function (d) { d.settings.direction = v; })) C.toast('Сохранено', { duration: 1200 });
             }
           })
         }),

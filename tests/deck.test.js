@@ -198,3 +198,95 @@ test('buildDeck на реальном словаре: ни одна запись
   assert.deepEqual(levelOrder.slice().sort((a, b) => a - b), levelOrder, 'карточки идут по уровням A1→C1');
   for (const c of d.cards) assert.match(c.id, schema.BUILTIN_ID_RE);
 });
+
+// ---------- 1.1.0: splitDuplicates ----------
+const { mkDeck } = require('./helpers/fixtures.js');
+const SPLIT_DECK = () => mkDeck([
+  { id: 'b_apple', en: 'apple', ru: 'яблоко', level: 'A1' },
+  { id: 'b_give-up', en: 'Give up', ru: 'сдаваться', level: 'A2' },
+  { id: 'w_aaaaaaa1', en: 'Persistence', ru: 'настойчивость', level: 'B1', custom: true }
+]);
+const it = (line, en, ru, extra) => Object.assign({ line: line, en: en, ru: ru, example: '', level: 'A1' }, extra || {});
+
+test('splitDuplicates: дубль со словарём → dups с where {id, en, ru, level, custom:false}', () => {
+  const r = deck.splitDuplicates(SPLIT_DECK(), [it(1, 'apple', 'яблочко')]);
+  assert.deepEqual(r.fresh, []);
+  assert.deepEqual(r.dups, [{ line: 1, en: 'apple', ru: 'яблочко',
+    where: { id: 'b_apple', en: 'apple', ru: 'яблоко', level: 'A1', custom: false } }]);
+});
+
+test('splitDuplicates: дубль со своим словом → where.custom = true', () => {
+  const r = deck.splitDuplicates(SPLIT_DECK(), [it(4, 'persistence', 'упорство')]);
+  assert.equal(r.fresh.length, 0);
+  assert.equal(r.dups.length, 1);
+  assert.deepEqual(r.dups[0].where, { id: 'w_aaaaaaa1', en: 'Persistence', ru: 'настойчивость', level: 'B1', custom: true });
+  assert.equal(r.dups[0].line, 4);
+  assert.equal(r.dups[0].en, 'persistence', 'en — как во входном элементе');
+});
+
+test('splitDuplicates: регистр и лишние пробелы не мешают (как findDuplicate)', () => {
+  const r = deck.splitDuplicates(SPLIT_DECK(), [it(1, '  APPLE ', 'a'), it(2, 'give    UP', 'b'), it(3, 'PERSISTENCE', 'c')]);
+  assert.deepEqual(r.dups.map((d) => d.where.id), ['b_apple', 'b_give-up', 'w_aaaaaaa1']);
+  assert.deepEqual(r.fresh, []);
+});
+
+test('splitDuplicates: fresh сохраняет порядок и сами элементы; dups — порядок входа', () => {
+  const items = [it(1, 'cat', 'кошка'), it(2, 'apple', 'яблоко'), it(3, 'dog', 'собака', { example: 'A dog.', level: 'B2' }),
+    it(4, 'give up', 'сдаться'), it(5, 'bird', 'птица')];
+  const r = deck.splitDuplicates(SPLIT_DECK(), items);
+  assert.deepEqual(r.fresh, [items[0], items[2], items[4]]);
+  assert.deepEqual(r.fresh.map((x) => x.line), [1, 3, 5]);
+  assert.deepEqual(r.dups.map((x) => x.line), [2, 4]);
+  assert.equal(r.fresh[1].example, 'A dog.');
+  assert.equal(r.fresh[1].level, 'B2');
+});
+
+test('splitDuplicates: пустой список и пустая колода', () => {
+  assert.deepEqual(deck.splitDuplicates(SPLIT_DECK(), []), { fresh: [], dups: [] });
+  const items = [it(1, 'cat', 'кошка')];
+  assert.deepEqual(deck.splitDuplicates(mkDeck([]), items), { fresh: items, dups: [] });
+});
+
+test('splitDuplicates: не мутирует вход; работает с настоящей колодой buildDeck', () => {
+  const d = deck.buildDeck(DATA(), [mkWord({ id: 'w_aaaaaaa1', en: 'persistence' })]);
+  const items = deepFreeze([it(1, 'Apple', 'x'), it(2, 'newword', 'y'), it(3, 'Persistence', 'z')]);
+  const r = deck.splitDuplicates(d, items);
+  assert.deepEqual(r.fresh.map((x) => x.en), ['newword']);
+  assert.deepEqual(r.dups.map((x) => x.where.id), ['b_apple', 'w_aaaaaaa1']);
+  assert.equal(r.dups[1].where.custom, true);
+  assert.equal(r.dups[0].where.custom, false);
+});
+
+test('splitDuplicates: при нескольких совпадениях where — первая карточка колоды (как findDuplicate)', () => {
+  const d = mkDeck([
+    { id: 'w_aaaaaaa1', en: 'Apple', ru: 'своё яблоко', custom: true },
+    { id: 'b_apple', en: 'apple', ru: 'яблоко' },
+    { id: 'b_apple-2', en: '  APPLE ', ru: 'яблоко 2' }
+  ]);
+  const r = deck.splitDuplicates(d, [it(1, 'apple', 'x'), it(2, 'APPLE', 'y')]);
+  assert.deepEqual(r.dups.map((x) => x.where.id), ['w_aaaaaaa1', 'w_aaaaaaa1']);
+  assert.equal(deck.findDuplicate(d, 'apple').id, 'w_aaaaaaa1');
+});
+
+test('splitDuplicates: пустой en и null-элемент — не дубли (как findDuplicate)', () => {
+  const d = mkDeck([{ id: 'b_x', en: '   ', ru: 'пусто' }, { id: 'b_apple', en: 'apple', ru: 'яблоко' }]);
+  const items = [it(1, '', 'a'), null, it(3, '  ', 'b')];
+  const r = deck.splitDuplicates(d, items);
+  assert.deepEqual(r.fresh, items);
+  assert.deepEqual(r.dups, []);
+});
+
+test('splitDuplicates: колода 20 000 карточек × 500 строк — быстро (индекс строится один раз)', () => {
+  const spec = [];
+  for (let i = 0; i < 20000; i++) spec.push({ id: 'b_w' + i, en: 'Word ' + i, ru: 'слово' });
+  const d = mkDeck(spec);
+  const items = [];
+  for (let i = 0; i < 500; i++) items.push(it(i + 1, i % 2 ? 'word  ' + (i * 7) : 'fresh ' + i, 'x'));
+  const t0 = Date.now();
+  const r = deck.splitDuplicates(d, items);
+  const ms = Date.now() - t0;
+  assert.equal(r.dups.length, 250);
+  assert.equal(r.fresh.length, 250);
+  assert.equal(r.dups[0].where.id, 'b_w7');
+  assert.ok(ms < 150, 'splitDuplicates занял ' + ms + ' мс');
+});

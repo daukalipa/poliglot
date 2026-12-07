@@ -104,6 +104,28 @@
     return null;
   }
 
+  // splitDuplicates(deck, items) → {fresh, dups}: dups — уже есть в колоде (where — найденная карточка),
+  // fresh — остальные элементы как есть, порядок входа сохраняется.
+  // Индекс normalizeWord(en) → первая карточка колоды строится один раз (та же семантика, что findDuplicate).
+  function splitDuplicates(deck, items) {
+    var fresh = [], dups = [];
+    var index = new Map();
+    (deck && Array.isArray(deck.cards) ? deck.cards : []).forEach(function (c) {
+      var k = c ? normalizeWord(c.en) : '';
+      if (k && !index.has(k)) index.set(k, c);
+    });
+    (Array.isArray(items) ? items : []).forEach(function (it) {
+      var key = it ? normalizeWord(it.en) : '';
+      var c = key ? index.get(key) : undefined;
+      if (!c) { fresh.push(it); return; }
+      dups.push({
+        line: it.line, en: it.en, ru: it.ru,
+        where: { id: c.id, en: c.en, ru: c.ru, level: c.level, custom: c.custom === true }
+      });
+    });
+    return { fresh: fresh, dups: dups };
+  }
+
   // Все id встроенного словаря в порядке LEVELS / файла (для tools/dict-lock.js)
   function allBuiltinIds(data) {
     var out = [];
@@ -121,6 +143,7 @@
     builtinId: builtinId,
     buildDeck: buildDeck,
     findDuplicate: findDuplicate,
+    splitDuplicates: splitDuplicates,
     allBuiltinIds: allBuiltinIds
   };
 });
