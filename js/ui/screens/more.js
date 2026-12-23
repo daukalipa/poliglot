@@ -1,5 +1,5 @@
 // «Ещё»: свои слова, новых слов в день, направление карточек, резервные копии (экспорт/импорт файлом и текстом, откат импорта),
-// сброс прогресса уровня, произношение (подсказка про беззвучный режим), установка, версия и обновление.
+// сброс прогресса всех слов, произношение (подсказка про беззвучный режим), установка, версия и обновление.
 (function (root) {
   'use strict';
   var D = root.Poliglot = root.Poliglot || {};
@@ -23,42 +23,23 @@
     return when + 'Копия удалится из приложения, когда файл будет сохранён';
   }
 
-  // Сброс прогресса уровня: выбор уровня → подтверждение
-  function resetLevel(ctx) {
-    var stats = D.study.levelStats(ctx.deck, ctx.state.progress, ctx.today);
-    C.sheet({
-      title: 'Сбросить прогресс уровня',
-      body: [
-        h('p', { 'class': 'sheet-text' }, 'Слова выбранного уровня (и свои слова с этой меткой) снова станут новыми. Серия и журнал дней не меняются.'),
-        C.group({}, D.schema.LEVELS.map(function (l) {
-          var st = stats[l];
-          return C.row({
-            title: l + ' · ' + D.schema.RANKS[l],
-            subtitle: st.started ? 'начато ' + st.started + ', выучено ' + st.learned : 'прогресса нет',
-            cls: st.started ? null : 'is-muted',
-            onClick: st.started ? function () { confirmReset(ctx, l, st); } : null,
-            chevron: !!st.started
-          });
-        }))
-      ],
-      actions: function (close) { return [C.button('Отмена', { kind: 'plain', block: true, onClick: close })]; }
+  // Сброс прогресса всех своих слов (study.resetAll): слова остаются и снова становятся новыми;
+  // серия и журнал дней не трогаются. Колода пересобирается из данных внутри мутатора
+  function resetAll(ctx) {
+    var ws = D.study.wordStats(ctx.deck, ctx.state.progress, ctx.today);
+    if (!ws.started) { C.toast('Сбрасывать нечего — прогресса по словам пока нет'); return; }
+    C.confirm({
+      title: 'Сбросить прогресс всех слов?',
+      text: 'Прогресс по ' + C.plural(ws.started, ['слову', 'словам', 'словам']) + ' будет удалён (выучено ' + ws.learned + '), ранг начнётся заново. ' +
+        'Сами слова останутся и снова станут новыми, серия и журнал дней не меняются. Отменить нельзя (кроме импорта из резервной копии).',
+      confirmLabel: 'Сбросить прогресс', danger: true,
+      onConfirm: function () {
+        var ok = ctx.app.write(function (d) {
+          d.progress = D.study.resetAll(d.progress, D.deck.buildDeck(null, d.words));
+        });
+        if (ok) C.toast('Прогресс всех слов сброшен', { tone: 'success' });
+      }
     });
-  }
-
-  function confirmReset(ctx, level, st) {
-    C.closeAllSheets();
-    setTimeout(function () {
-      C.confirm({
-        title: 'Сбросить ' + level + '?',
-        text: 'Прогресс по ' + C.plural(st.started, ['слову', 'словам', 'словам']) + ' уровня ' + level + ' будет удалён. Отменить нельзя (кроме импорта из резервной копии).',
-        confirmLabel: 'Сбросить прогресс', danger: true,
-        onConfirm: function () {
-          if (ctx.app.write(function (d) { d.progress = D.study.resetLevel(d.progress, ctx.deck, level); })) {
-            C.toast('Прогресс ' + level + ' сброшен', { tone: 'success' });
-          }
-        }
-      });
-    }, 220);
   }
 
   function speechRow() {
@@ -94,10 +75,9 @@
         actions: [{ label: 'Обновить', kind: 'primary', onClick: app.applyUpdate }]
       }) : null,
       C.group({ title: 'Слова' }, [
-        C.row({ icon: 'words', tone: 'ink', title: 'Мои слова', detail: String(ctx.state.words.length), href: '#/words' }),
-        C.row({ icon: 'levels', tone: 'accent', title: 'Уровень', detail: s.level + ' · ' + D.schema.RANKS[s.level], href: '#/levels' })
+        C.row({ icon: 'words', tone: 'ink', title: 'Мои слова', detail: String(ctx.state.words.length), href: '#/words' })
       ]),
-      C.group({ title: 'Обучение', footer: 'Общий лимит новых слов на день, на всех уровнях. Повторы приходят всегда. Направление — какой язык на лицевой стороне карточки; прогресс общий.' }, [
+      C.group({ title: 'Обучение', footer: 'Лимит новых слов на день; повторы приходят всегда. Направление — какой язык на лицевой стороне карточки; прогресс общий.' }, [
         C.inlineField({
           icon: 'target', tone: 'accent', label: 'Новых в день',
           control: C.select({
@@ -120,7 +100,7 @@
             }
           })
         }),
-        C.row({ icon: 'refresh', tone: 'red', title: 'Сбросить прогресс уровня', subtitle: 'С подтверждением', onClick: act(function () { resetLevel(ctx); }), chevron: !ro, cls: ro ? 'is-muted' : null })
+        C.row({ icon: 'refresh', tone: 'red', title: 'Сбросить прогресс всех слов', subtitle: 'Слова останутся. С подтверждением', onClick: act(function () { resetAll(ctx); }), chevron: !ro, cls: ro ? 'is-muted' : null })
       ]),
       C.group({ title: 'Произношение' }, [
         speechRow(),
@@ -138,7 +118,7 @@
       C.group({ title: 'Установка на iPhone' }, [
         C.row({ icon: 'home', tone: standalone ? 'accent' : 'gray', title: standalone ? 'Установлено на экран «Домой»' : 'Открыто во вкладке браузера', subtitle: standalone ? 'Работает офлайн как приложение' : 'Лучше установить — так данные надёжнее' }),
         standalone ? null : h('ol', { 'class': 'steps' }, installSteps.map(function (t) { return h('li', null, t); })),
-        !standalone && !P.isFileProtocol() && app.installHintHidden() ? C.row({ icon: 'info', tone: 'gray', title: 'Показать подсказку на «Уровнях»', onClick: app.showInstallHint, chevron: true }) : null
+        !standalone && !P.isFileProtocol() && app.installHintHidden() ? C.row({ icon: 'info', tone: 'gray', title: 'Показать подсказку в «Моих словах»', onClick: app.showInstallHint, chevron: true }) : null
       ]),
       C.group({ title: 'О приложении' }, [
         C.row({ leading: h('span', { 'class': 'row-icon tone-accent' }, C.shuriken()), title: 'Poliglot', detail: 'версия ' + D.version.APP_VERSION }),

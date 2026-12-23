@@ -149,3 +149,25 @@ test('createEmptyState: direction независим между вызовами
   assert.equal(b.settings.direction, 'en-ru');
   assert.equal(schema.DEFAULT_SETTINGS.direction, 'en-ru');
 });
+
+// ---------- 1.2.0: RANK_STEPS ----------
+test('RANK_STEPS: пять рангов по числу выученных слов (0/50/150/300/600), по возрастанию', () => {
+  assert.deepEqual(schema.RANK_STEPS, [
+    { min: 0, name: 'Ученик' }, { min: 50, name: 'Ниндзя' }, { min: 150, name: 'Воин тени' },
+    { min: 300, name: 'Мастер клинка' }, { min: 600, name: 'Сэнсэй' }
+  ]);
+  for (let i = 1; i < schema.RANK_STEPS.length; i++) assert.ok(schema.RANK_STEPS[i].min > schema.RANK_STEPS[i - 1].min);
+});
+
+test('RANK_STEPS: заморожен глубоко (deepFreeze)', () => {
+  assert.equal(Object.isFrozen(schema.RANK_STEPS), true);
+  for (const r of schema.RANK_STEPS) assert.equal(Object.isFrozen(r), true);
+  assert.throws(() => { 'use strict'; schema.RANK_STEPS.push({ min: 1, name: 'x' }); }, TypeError);
+  assert.throws(() => { 'use strict'; schema.RANK_STEPS[0].name = 'x'; }, TypeError);
+});
+
+test('1.2.0: LEVELS, BUILTIN_ID_RE и settings.level остаются в модели (совместимость)', () => {
+  assert.deepEqual(schema.LEVELS, ['A1', 'A2', 'B1', 'B2', 'C1']);
+  assert.ok(schema.BUILTIN_ID_RE instanceof RegExp);
+  assert.equal(schema.createEmptyState('2026-11-30T10:15:00.000Z').settings.level, 'A1');
+});

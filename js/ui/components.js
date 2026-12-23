@@ -1,5 +1,5 @@
 // Переиспользуемые компоненты интерфейса: страница, списки, кнопки, шторки, тосты, баннеры, поля форм,
-// мотивы оформления (сюрикены, тушевой мазок, печать-ханко, спиннер).
+// мотивы оформления (сюрикены, тушевой мазок, спиннер).
 (function (root) {
   'use strict';
   var D = root.Poliglot = root.Poliglot || {};
@@ -124,7 +124,7 @@
 
 
   // ---------- мотивы оформления ----------
-  // Тушевой мазок кистью (декор под заголовками и за кодом уровня)
+  // Тушевой мазок кистью (декор под заголовками и в пустых состояниях)
   var STROKE_D = 'M3 24C9 12 31 7 62 8c25 1 43-2 54 4 4 3 3 8-2 10-12 5-8 8-20 11-22 4-52 2-72 1C11 33 1 31 3 24Z' +
     'M118 15c4 1 6 3 4 5M2 30c-2 2 0 4 3 4';
   function inkStroke(cls) {
@@ -135,16 +135,13 @@
   // Сюрикен из спрайта
   function shuriken(cls) { return icon('shuriken', 'icon-fill' + (cls ? ' ' + cls : '')); }
 
-  // n из max сюрикенов — индикатор сложности уровня
+  // n из max сюрикенов — ступень ранга
   function shurikens(n, max) {
     var m = max || 5;
     var out = [];
     for (var i = 1; i <= m; i++) out.push(shuriken(i <= n ? 'is-on' : 'is-off'));
-    return h('span', { 'class': 'shurikens', role: 'img', 'aria-label': 'Сложность ' + n + ' из ' + m }, out);
+    return h('span', { 'class': 'shurikens', role: 'img', 'aria-label': 'Ступень ' + n + ' из ' + m }, out);
   }
-
-  // Красная печать-ханко
-  function hanko(text) { return h('span', { 'class': 'hanko', 'aria-label': text }, h('span', { 'aria-hidden': 'true' }, text)); }
 
   // ---------- пустое состояние ----------
   // empty({icon, art, title, text, action:{label, href|onClick, icon, kind}, extra})
@@ -403,7 +400,6 @@
     inkStroke: inkStroke,
     shuriken: shuriken,
     shurikens: shurikens,
-    hanko: hanko,
     empty: empty,
     banner: banner,
     toast: toast,

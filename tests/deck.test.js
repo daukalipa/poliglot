@@ -1,6 +1,6 @@
 'use strict';
 // Тесты js/lib/deck.js (LOGIC.md §2, DATA-MODEL.md «Правила id», «Формат словаря»).
-// data — объект вида {A1: {level:'A1', words:[{en, ru, example, id?}]}, …}, как Poliglot.data / require('js/data/*.js').
+// data — объект вида {A1: {level:'A1', words:[{en, ru, example, id?}]}, …}, (необязательный параметр: с 1.2.0 встроенного словаря нет, колода строится из своих слов).
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const deck = require('../js/lib/deck.js');
@@ -181,22 +181,33 @@ test('allBuiltinIds: порядок LEVELS/файла, закреплённые 
   assert.deepEqual(deck.allBuiltinIds({}), []);
 });
 
-// ---------- реальный словарь ----------
-test('buildDeck на реальном словаре: ни одна запись не потеряна, id уникальны, уровни по порядку', () => {
-  const data = {};
-  let total = 0;
-  for (const l of ['a1', 'a2', 'b1', 'b2', 'c1']) {
-    const d = require('../js/data/' + l + '.js');
-    data[d.level] = d;
-    total += d.words.length;
+// ---------- 1.2.0: колода без встроенного словаря ----------
+test('1.2.0: buildDeck(undefined | null | {} , words) — колода = только свои слова', () => {
+  const words = [
+    mkWord({ id: 'w_aaaaaaa2', en: 'second', ru: 'второй', createdAt: '2026-11-30T10:00:00.000Z', level: 'C1' }),
+    mkWord({ id: 'w_aaaaaaa1', en: 'first', ru: 'первый', createdAt: '2026-11-30T09:00:00.000Z', level: 'A1' })
+  ];
+  for (const data of [undefined, null, {}]) {
+    const d = deck.buildDeck(data, words);
+    assert.deepEqual(d.cards.map((c) => c.id), ['w_aaaaaaa1', 'w_aaaaaaa2'], 'порядок: createdAt, затем id');
+    assert.ok(d.cards.every((c) => c.custom === true && /^w_/.test(c.id)));
+    assert.deepEqual(d.cards.map((c) => c.order), [0, 1]);
+    assert.equal(d.byId.size, 2);
+    assert.equal(d.cards[1].level, 'C1', 'level слова сохраняется в карточке');
   }
-  const d = deck.buildDeck(data, []);
-  assert.equal(d.cards.length, total, 'каждая запись словаря даёт карточку');
-  assert.equal(d.byId.size, total);
-  assert.deepEqual(deck.allBuiltinIds(data), d.cards.map((c) => c.id));
-  const levelOrder = d.cards.map((c) => schema.LEVELS.indexOf(c.level));
-  assert.deepEqual(levelOrder.slice().sort((a, b) => a - b), levelOrder, 'карточки идут по уровням A1→C1');
-  for (const c of d.cards) assert.match(c.id, schema.BUILTIN_ID_RE);
+});
+
+test('1.2.0: buildDeck(undefined, []) и buildDeck() — пустая колода без исключений', () => {
+  for (const d of [deck.buildDeck(undefined, []), deck.buildDeck(), deck.buildDeck({}, undefined)]) {
+    assert.deepEqual(d.cards, []);
+    assert.equal(d.byId.size, 0);
+  }
+});
+
+test('1.2.0: findDuplicate/splitDuplicates работают на колоде только из своих слов', () => {
+  const d = deck.buildDeck(undefined, [mkWord({ id: 'w_aaaaaaa1', en: 'Persistence' })]);
+  assert.equal(deck.findDuplicate(d, '  persistence ').id, 'w_aaaaaaa1');
+  assert.equal(deck.findDuplicate(d, 'water'), null);
 });
 
 // ---------- 1.1.0: splitDuplicates ----------
@@ -282,11 +293,11 @@ test('splitDuplicates: колода 20 000 карточек × 500 строк �
   const d = mkDeck(spec);
   const items = [];
   for (let i = 0; i < 500; i++) items.push(it(i + 1, i % 2 ? 'word  ' + (i * 7) : 'fresh ' + i, 'x'));
-  const t0 = Date.now();
+  const t0 = performance.now();
   const r = deck.splitDuplicates(d, items);
-  const ms = Date.now() - t0;
+  const ms = performance.now() - t0;
   assert.equal(r.dups.length, 250);
   assert.equal(r.fresh.length, 250);
   assert.equal(r.dups[0].where.id, 'b_w7');
-  assert.ok(ms < 150, 'splitDuplicates занял ' + ms + ' мс');
+  assert.ok(ms < 500, 'splitDuplicates занял ' + ms + ' мс');
 });

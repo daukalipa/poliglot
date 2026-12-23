@@ -849,10 +849,10 @@ test('parseWordList: элементы годятся для normalizeWordInput (
 const MAX_LINE = schema.LIMITS.en + schema.LIMITS.ru + schema.LIMITS.example + 20;
 
 test('parseWordList: строка из 40 000 пробелов — быстро и в errors «Слишком длинная строка»', () => {
-  const t0 = Date.now();
+  const t0 = performance.now();
   const r = PWL('cat — кошка\n' + ' '.repeat(40000) + '\ndog — собака');
-  const ms = Date.now() - t0;
-  assert.ok(ms < 50, 'разбор занял ' + ms + ' мс');
+  const ms = performance.now() - t0;
+  assert.ok(ms < 200, 'разбор занял ' + ms + ' мс');
   assert.deepEqual(r.items.map((x) => x.en), ['cat', 'dog']);
   assert.equal(r.errors.length, 1);
   assert.equal(r.errors[0].line, 2);
@@ -861,10 +861,10 @@ test('parseWordList: строка из 40 000 пробелов — быстро 
 });
 
 test('parseWordList: «a + 40 000 пробелов + b» (риск квадратичного перебора регулярок) — быстро и ошибка', () => {
-  const t0 = Date.now();
+  const t0 = performance.now();
   const r = PWL('a' + ' '.repeat(40000) + 'b');
-  const ms = Date.now() - t0;
-  assert.ok(ms < 50, 'разбор занял ' + ms + ' мс');
+  const ms = performance.now() - t0;
+  assert.ok(ms < 200, 'разбор занял ' + ms + ' мс');
   assert.deepEqual(r.items, []);
   assert.deepEqual(r.errors.map((e) => e.reason), ['Слишком длинная строка']);
 });

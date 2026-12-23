@@ -2,7 +2,7 @@
 // Релиз: поднять CACHE_VERSION вместе с APP_VERSION в js/version.js и обновить ASSETS.
 'use strict';
 
-var CACHE_VERSION = 'poliglot-1.1.0';
+var CACHE_VERSION = 'poliglot-1.2.0';
 
 // './' не включён: тест нормализует его в index.html (дубль); навигация на './' всё равно отдаёт кэшированный index.html
 var ASSETS = [
@@ -29,17 +29,11 @@ var ASSETS = [
   'js/lib/study.js',
   'js/lib/speech.js',
   'js/lib/swupdate.js',
-  'js/data/a1.js',
-  'js/data/a2.js',
-  'js/data/b1.js',
-  'js/data/b2.js',
-  'js/data/c1.js',
   'js/ui/dom.js',
   'js/ui/components.js',
   'js/ui/registry.js',
   'js/ui/router.js',
   'js/ui/platform.js',
-  'js/ui/screens/levels.js',
   'js/ui/screens/learn.js',
   'js/ui/screens/words.js',
   'js/ui/screens/more.js',

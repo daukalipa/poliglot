@@ -5,6 +5,7 @@
 // Решения этапа 4 (приняты как спецификация):
 //   dayCounts: newLeft = fresh.length, reviewsLeft = due.length;
 //   nextDue: ближайшая due > today среди карточек колоды с записью; count — число карточек на эту дату; нет — null;
+//   1.2.0: очередь без уровня; rank/wordStats/resetAll — см. секции в конце файла;
 //   levelStats считает только карточки с этой меткой уровня; mastered = total>0 && learned===total; exhausted = fresh===0;
 //   answer при ignored: те же progress и log (по ссылке или равные), wasNew=false, ignored=true.
 const { test } = require('node:test');
@@ -117,152 +118,158 @@ test('answer: в день перехода на летнее время (2026-03
   assert.equal(study.answer({}, {}, 'b_a', false, '2026-10-24').progress.b_a.due, '2026-10-25');
 });
 
-// ---------- buildQueue ----------
+// ---------- buildQueue (1.2.0: без уровня — очередь строится по всей колоде своих слов) ----------
 const Q_DECK = () => mkDeck([
-  { id: 'w_own00001', level: 'C1' },          // своё слово другого уровня — подаётся как новое
+  { id: 'w_own00001', level: 'C1' },   // уровень слова на очередь не влияет
   { id: 'w_own00002', level: 'A1' },
-  { id: 'b_a1x', level: 'A1' }, { id: 'b_a1y', level: 'A1' }, { id: 'b_a1z', level: 'A1' },
-  { id: 'b_a2x', level: 'A2' }, { id: 'b_a2y', level: 'A2' },
-  { id: 'b_b1x', level: 'B1' }
+  { id: 'w_own00003', level: 'A1' }, { id: 'w_own00004', level: 'A2' }, { id: 'w_own00005', level: 'B2' },
+  { id: 'w_own00006', level: 'A2' }, { id: 'w_own00007', level: 'B1' },
+  { id: 'w_own00008', level: 'B1' }
 ]);
-const OPTS = (level, newPerDay, newDoneToday) => ({ level: level, newPerDay: newPerDay, newDoneToday: newDoneToday });
+const OPTS = (newPerDay, newDoneToday) => ({ newPerDay: newPerDay, newDoneToday: newDoneToday });
 
-test('buildQueue: due — все уровни, box≥1 и due ≤ today; сортировка due, box, id', () => {
+test('buildQueue: due — box≥1 и due ≤ today; сортировка due, box, id', () => {
   const deck = Q_DECK();
   const progress = {
-    b_a2y: mkEntry({ box: 1, due: T }),
-    b_a1y: mkEntry({ box: 2, due: T }),
-    b_b1x: mkEntry({ box: 1, due: '2026-11-25' }),
-    b_a1x: mkEntry({ box: 1, due: T }),
-    b_a1z: mkEntry({ box: 3, due: '2026-12-05' }),   // не due
+    w_own00007: mkEntry({ box: 1, due: T }),
+    w_own00003: mkEntry({ box: 2, due: T }),
+    w_own00008: mkEntry({ box: 1, due: '2026-11-25' }),
+    w_own00002: mkEntry({ box: 1, due: T }),
+    w_own00005: mkEntry({ box: 3, due: '2026-12-05' }),   // не due
     w_own00001: mkEntry({ box: 1, due: T })
   };
-  const q = study.buildQueue(deck, deepFreeze(progress), T, OPTS('A1', 0, 0));
-  assert.deepEqual(ids(q.due), ['b_b1x', 'b_a1x', 'b_a2y', 'w_own00001', 'b_a1y']);
+  const q = study.buildQueue(deck, deepFreeze(progress), T, OPTS(0, 0));
+  assert.deepEqual(ids(q.due), ['w_own00008', 'w_own00001', 'w_own00002', 'w_own00007', 'w_own00003']);
   assert.deepEqual(q.fresh, []);
 });
 
 test('buildQueue: due с одинаковыми due и box сортируются по id (строково)', () => {
-  const deck = mkDeck([{ id: 'b_bbb' }, { id: 'b_aaa' }, { id: 'b_ccc' }]);
-  const progress = { b_bbb: mkEntry(), b_aaa: mkEntry(), b_ccc: mkEntry() };
-  assert.deepEqual(ids(study.buildQueue(deck, progress, T, OPTS('A1', 0, 0)).due), ['b_aaa', 'b_bbb', 'b_ccc']);
+  const deck = mkDeck([{ id: 'w_bbbbbbb1' }, { id: 'w_aaaaaaa1' }, { id: 'w_ccccccc1' }]);
+  const progress = { w_bbbbbbb1: mkEntry(), w_aaaaaaa1: mkEntry(), w_ccccccc1: mkEntry() };
+  assert.deepEqual(ids(study.buildQueue(deck, progress, T, OPTS(0, 0)).due), ['w_aaaaaaa1', 'w_bbbbbbb1', 'w_ccccccc1']);
 });
 
 test('buildQueue: due-карточки не ограничиваются лимитом новых', () => {
   const deck = Q_DECK();
-  const progress = { b_a1x: mkEntry({ due: T }), b_a2x: mkEntry({ due: T }), b_b1x: mkEntry({ due: T }) };
-  assert.equal(study.buildQueue(deck, progress, T, OPTS('A1', 0, 0)).due.length, 3);
+  const progress = { w_own00002: mkEntry({ due: T }), w_own00004: mkEntry({ due: T }), w_own00008: mkEntry({ due: T }) };
+  assert.equal(study.buildQueue(deck, progress, T, OPTS(0, 0)).due.length, 3);
 });
 
-test('buildQueue: fresh — без записи; свои любого уровня первыми, затем текущий уровень в порядке колоды', () => {
+test('buildQueue: fresh — свои слова без записи ЛЮБОГО уровня, в порядке колоды', () => {
   const deck = Q_DECK();
-  const q = study.buildQueue(deck, {}, T, OPTS('A1', 100, 0));
-  assert.deepEqual(ids(q.fresh), ['w_own00001', 'w_own00002', 'b_a1x', 'b_a1y', 'b_a1z']);
-  const q2 = study.buildQueue(deck, {}, T, OPTS('A2', 100, 0));
-  assert.deepEqual(ids(q2.fresh), ['w_own00001', 'w_own00002', 'b_a2x', 'b_a2y']);
-  const q3 = study.buildQueue(deck, {}, T, OPTS('C1', 100, 0));
-  assert.deepEqual(ids(q3.fresh), ['w_own00001', 'w_own00002']);
+  const q = study.buildQueue(deck, {}, T, OPTS(100, 0));
+  assert.deepEqual(ids(q.fresh), ['w_own00001', 'w_own00002', 'w_own00003', 'w_own00004', 'w_own00005', 'w_own00006', 'w_own00007', 'w_own00008']);
+});
+
+test('buildQueue: параметр level (устаревший) игнорируется — очередь не зависит от него', () => {
+  const deck = Q_DECK();
+  const base = study.buildQueue(deck, {}, T, OPTS(100, 0));
+  for (const level of ['A1', 'A2', 'C1', undefined, 'zzz']) {
+    const q = study.buildQueue(deck, {}, T, { level: level, newPerDay: 100, newDoneToday: 0 });
+    assert.deepEqual(ids(q.fresh), ids(base.fresh), 'level=' + level);
+  }
+});
+
+test('buildQueue: очередь не смотрит ни на level, ни на флаг custom карточки (прежде не-custom чужого уровня отфильтровывались)', () => {
+  const deck = mkDeck([{ id: 'w_own00001', level: 'C1', custom: false }, { id: 'w_own00002', level: 'B2', custom: true }]);
+  assert.deepEqual(ids(study.buildQueue(deck, {}, T, { level: 'A1', newPerDay: 5, newDoneToday: 0 }).fresh), ['w_own00001', 'w_own00002']);
+  assert.deepEqual(ids(study.buildQueue(deck, {}, T, OPTS(5, 0)).fresh), ['w_own00001', 'w_own00002']);
 });
 
 test('buildQueue: карточки с записью (даже не due) не попадают в fresh', () => {
   const deck = Q_DECK();
-  const progress = { b_a1x: mkEntry({ box: 2, due: '2026-12-10' }), w_own00001: mkEntry({ box: 1, due: '2026-12-02' }) };
-  const q = study.buildQueue(deck, progress, T, OPTS('A1', 100, 0));
-  assert.deepEqual(ids(q.fresh), ['w_own00002', 'b_a1y', 'b_a1z']);
+  const progress = { w_own00003: mkEntry({ box: 2, due: '2026-12-10' }), w_own00001: mkEntry({ box: 1, due: '2026-12-02' }) };
+  const q = study.buildQueue(deck, progress, T, OPTS(100, 0));
+  assert.deepEqual(ids(q.fresh), ['w_own00002', 'w_own00004', 'w_own00005', 'w_own00006', 'w_own00007', 'w_own00008']);
   assert.deepEqual(q.due, []);
 });
 
 test('buildQueue: лимит fresh = max(0, newPerDay − newDoneToday)', () => {
   const deck = Q_DECK();
-  const n = (p, d) => study.buildQueue(deck, {}, T, OPTS('A1', p, d)).fresh.length;
+  const n = (p, d) => study.buildQueue(deck, {}, T, OPTS(p, d)).fresh.length;
   assert.equal(n(3, 0), 3);
   assert.equal(n(3, 2), 1);
   assert.equal(n(3, 3), 0);
   assert.equal(n(3, 10), 0);
   assert.equal(n(0, 0), 0);
-  assert.equal(n(100, 0), 5);
+  assert.equal(n(100, 0), 8);
 });
 
-test('buildQueue: лимит берёт первые карточки порядка (свои раньше встроенных)', () => {
+test('buildQueue: лимит берёт первые карточки порядка колоды', () => {
   const deck = Q_DECK();
-  assert.deepEqual(ids(study.buildQueue(deck, {}, T, OPTS('A1', 3, 0)).fresh), ['w_own00001', 'w_own00002', 'b_a1x']);
-  assert.deepEqual(ids(study.buildQueue(deck, {}, T, OPTS('A1', 3, 1)).fresh), ['w_own00001', 'w_own00002']);
+  assert.deepEqual(ids(study.buildQueue(deck, {}, T, OPTS(3, 0)).fresh), ['w_own00001', 'w_own00002', 'w_own00003']);
+  assert.deepEqual(ids(study.buildQueue(deck, {}, T, OPTS(3, 1)).fresh), ['w_own00001', 'w_own00002']);
 });
 
-test('buildQueue: записи прогресса вне колоды игнорируются', () => {
+test('buildQueue: записи прогресса вне колоды (в т.ч. старые b_*) игнорируются', () => {
   const deck = Q_DECK();
-  const progress = { b_ghost: mkEntry({ box: 1, due: '2026-01-01' }), w_ghost001: mkEntry({ box: 2, due: T }) };
-  const q = study.buildQueue(deck, progress, T, OPTS('A1', 0, 0));
+  const progress = { b_ghost: mkEntry({ box: 1, due: '2026-01-01' }), w_ghost001: mkEntry({ box: 2, due: T }), 'b_give-up': mkEntry({ box: 1, due: T }) };
+  const q = study.buildQueue(deck, progress, T, OPTS(0, 0));
   assert.deepEqual(q.due, []);
+  assert.equal(study.buildQueue(deck, progress, T, OPTS(100, 0)).fresh.length, 8, 'b_* не отнимают новых слов');
 });
 
 test('buildQueue: возвращает карточки колоды (те же ссылки)', () => {
   const deck = Q_DECK();
-  const q = study.buildQueue(deck, { b_a1x: mkEntry({ due: T }) }, T, OPTS('A1', 2, 0));
-  assert.equal(q.due[0], deck.byId.get('b_a1x'));
+  const q = study.buildQueue(deck, { w_own00002: mkEntry({ due: T }) }, T, OPTS(2, 0));
+  assert.equal(q.due[0], deck.byId.get('w_own00002'));
   assert.equal(q.fresh[0], deck.byId.get('w_own00001'));
 });
 
 test('buildQueue: пустая колода → {due:[], fresh:[]}; не мутирует вход', () => {
-  assert.deepEqual(study.buildQueue(mkDeck([]), {}, T, OPTS('A1', 10, 0)), { due: [], fresh: [] });
+  assert.deepEqual(study.buildQueue(mkDeck([]), {}, T, OPTS(10, 0)), { due: [], fresh: [] });
   const deck = deepFreeze(Q_DECK());
-  const progress = deepFreeze({ b_a1x: mkEntry({ due: T }) });
-  assert.doesNotThrow(() => study.buildQueue(deck, progress, T, OPTS('A1', 5, 0)));
+  const progress = deepFreeze({ w_own00002: mkEntry({ due: T }) });
+  assert.doesNotThrow(() => study.buildQueue(deck, progress, T, OPTS(5, 0)));
+});
+
+test('buildQueue: без opts не бросает, новых нет (лимит 0)', () => {
+  const q = study.buildQueue(Q_DECK(), {}, T);
+  assert.deepEqual(q, { due: [], fresh: [] });
 });
 
 test('buildQueue: отвеченная карточка выпадает из очереди сама', () => {
   const deck = Q_DECK();
-  const before = study.buildQueue(deck, {}, T, OPTS('A1', 10, 0));
+  const before = study.buildQueue(deck, {}, T, OPTS(10, 0));
   assert.equal(before.fresh[0].id, 'w_own00001');
   const a = study.answer({}, {}, 'w_own00001', true, T);
-  const after = study.buildQueue(deck, a.progress, T, OPTS('A1', 10, study.newDoneToday(a.log, T)));
+  const after = study.buildQueue(deck, a.progress, T, OPTS(10, study.newDoneToday(a.log, T)));
   assert.equal(after.fresh.some((c) => c.id === 'w_own00001'), false);
   assert.equal(after.due.some((c) => c.id === 'w_own00001'), false);
 });
 
 test('buildQueue: «не знаю» на завтра — карточка не due сегодня', () => {
   const deck = Q_DECK();
-  const a = study.answer({ b_a1x: mkEntry({ box: 3, due: T, lastReviewed: Y }) }, {}, 'b_a1x', false, T);
-  const q = study.buildQueue(deck, a.progress, T, OPTS('A1', 0, 0));
+  const a = study.answer({ w_own00003: mkEntry({ box: 3, due: T, lastReviewed: Y }) }, {}, 'w_own00003', false, T);
+  const q = study.buildQueue(deck, a.progress, T, OPTS(0, 0));
   assert.equal(q.due.length, 0);
-  const tomorrow = study.buildQueue(deck, a.progress, '2026-12-02', OPTS('A1', 0, 0));
-  assert.deepEqual(ids(tomorrow.due), ['b_a1x']);
-});
-
-test('buildQueue: смена уровня посреди дня меняет только fresh, due и остаток лимита прежние', () => {
-  const deck = Q_DECK();
-  const progress = { b_b1x: mkEntry({ due: T }) };
-  const a = study.buildQueue(deck, progress, T, OPTS('A1', 4, 1));
-  const b = study.buildQueue(deck, progress, T, OPTS('A2', 4, 1));
-  assert.deepEqual(a.due, b.due);
-  assert.equal(a.fresh.length, 3);
-  assert.equal(b.fresh.length, 3);
-  assert.notDeepEqual(ids(a.fresh), ids(b.fresh));
+  const tomorrow = study.buildQueue(deck, a.progress, '2026-12-02', OPTS(0, 0));
+  assert.deepEqual(ids(tomorrow.due), ['w_own00003']);
 });
 
 // ---------- pickCurrent / updateRetry ----------
 test('pickCurrent: сначала due, затем new, затем retry, иначе null', () => {
   const deck = Q_DECK();
   const c = (id) => deck.byId.get(id);
-  const queue = { due: [c('b_a1x'), c('b_a1y')], fresh: [c('b_a2x')] };
-  assert.deepEqual(study.pickCurrent(queue, ['b_a1z'], deck), { card: c('b_a1x'), kind: 'due' });
-  assert.deepEqual(study.pickCurrent({ due: [], fresh: queue.fresh }, ['b_a1z'], deck), { card: c('b_a2x'), kind: 'new' });
-  assert.deepEqual(study.pickCurrent({ due: [], fresh: [] }, ['b_a1z', 'b_a1y'], deck), { card: c('b_a1z'), kind: 'retry' });
+  const queue = { due: [c('w_own00003'), c('w_own00004')], fresh: [c('w_own00006')] };
+  assert.deepEqual(study.pickCurrent(queue, ['w_own00005'], deck), { card: c('w_own00003'), kind: 'due' });
+  assert.deepEqual(study.pickCurrent({ due: [], fresh: queue.fresh }, ['w_own00005'], deck), { card: c('w_own00006'), kind: 'new' });
+  assert.deepEqual(study.pickCurrent({ due: [], fresh: [] }, ['w_own00005', 'w_own00004'], deck), { card: c('w_own00005'), kind: 'retry' });
   assert.equal(study.pickCurrent({ due: [], fresh: [] }, [], deck), null);
 });
 
 test('pickCurrent: retry — первый id, который есть в колоде (чужие id пропускаются)', () => {
   const deck = Q_DECK();
-  const r = study.pickCurrent({ due: [], fresh: [] }, ['b_ghost', 'w_gone0001', 'b_a2y'], deck);
+  const r = study.pickCurrent({ due: [], fresh: [] }, ['b_ghost', 'w_gone0001', 'w_own00007'], deck);
   assert.equal(r.kind, 'retry');
-  assert.equal(r.card.id, 'b_a2y');
+  assert.equal(r.card.id, 'w_own00007');
   assert.equal(study.pickCurrent({ due: [], fresh: [] }, ['b_ghost'], deck), null);
 });
 
 test('pickCurrent: не мутирует вход', () => {
   const deck = Q_DECK();
-  const queue = deepFreeze({ due: [deck.byId.get('b_a1x')], fresh: [] });
-  assert.doesNotThrow(() => study.pickCurrent(queue, deepFreeze(['b_a1y']), deck));
+  const queue = deepFreeze({ due: [deck.byId.get('w_own00003')], fresh: [] });
+  assert.doesNotThrow(() => study.pickCurrent(queue, deepFreeze(['w_own00004']), deck));
 });
 
 test('updateRetry: «знаю» убирает id, остальные сохраняют порядок', () => {
@@ -309,7 +316,7 @@ test('dayCounts: заголовок N = newDone+newLeft, M = reviewsDone+reviews
 test('dayCounts: согласован с buildQueue после ответа', () => {
   const deck = mkDeck([{ id: 'b_a' }, { id: 'b_b' }, { id: 'b_c' }]);
   let progress = {}, log = {};
-  const o = () => OPTS('A1', 2, study.newDoneToday(log, T));
+  const o = () => OPTS(2, study.newDoneToday(log, T));
   let c = study.dayCounts(study.buildQueue(deck, progress, T, o()), log, T);
   assert.deepEqual(c, { newDone: 0, newLeft: 2, reviewsDone: 0, reviewsLeft: 0 });
   const a = study.answer(progress, log, 'b_a', true, T);
@@ -513,7 +520,7 @@ test('сценарий дня: ответы по очереди, лимит но
   const deck = mkDeck([{ id: 'b_a' }, { id: 'b_b' }, { id: 'b_c' }, { id: 'b_d' }]);
   let progress = {};
   let log = {};
-  const queue = () => study.buildQueue(deck, progress, T, OPTS('A1', 2, study.newDoneToday(log, T)));
+  const queue = () => study.buildQueue(deck, progress, T, OPTS(2, study.newDoneToday(log, T)));
   for (let i = 0; i < 5; i++) {
     const cur = study.pickCurrent(queue(), [], deck);
     if (!cur) break;
@@ -526,7 +533,7 @@ test('сценарий дня: ответы по очереди, лимит но
   assert.deepEqual(study.streak(log, T), { count: 1, doneToday: true });
   assert.deepEqual(study.nextDue(deck, progress, T), { date: '2026-12-02', count: 2 });
   // завтра обе карточки возвращаются повторами, а новые — снова по лимиту
-  const next = study.buildQueue(deck, progress, '2026-12-02', OPTS('A1', 2, 0));
+  const next = study.buildQueue(deck, progress, '2026-12-02', OPTS(2, 0));
   assert.deepEqual(ids(next.due), ['b_a', 'b_b']);
   assert.deepEqual(ids(next.fresh), ['b_c', 'b_d']);
 });
@@ -536,4 +543,163 @@ test('deepClone-хелпер не влияет на ответы (регресс
   const snap = deepClone(progress);
   study.answer(progress, {}, 'b_a', true, T);
   assert.deepEqual(progress, snap);
+});
+
+// ---------- 1.2.0: rank (ранги по числу выученных слов) ----------
+const RANKS = ['Ученик', 'Ниндзя', 'Воин тени', 'Мастер клинка', 'Сэнсэй'];
+
+test('rank: границы 0, 49, 50, 149, 150, 299, 300, 599, 600, 1000 → индекс и имя', () => {
+  const cases = [[0, 0], [1, 0], [49, 0], [50, 1], [149, 1], [150, 2], [299, 2], [300, 3], [599, 3], [600, 4], [1000, 4], [100000, 4]];
+  for (const [n, idx] of cases) {
+    const r = study.rank(n);
+    assert.equal(r.index, idx, 'learned=' + n);
+    assert.equal(r.name, RANKS[idx], 'learned=' + n);
+  }
+});
+
+test('rank: min — порог текущего ранга, next — {min, name} следующего или null у высшего', () => {
+  assert.deepEqual([study.rank(0).min, study.rank(0).next], [0, { min: 50, name: 'Ниндзя' }]);
+  assert.deepEqual([study.rank(49).min, study.rank(49).next], [0, { min: 50, name: 'Ниндзя' }]);
+  assert.deepEqual([study.rank(50).min, study.rank(50).next], [50, { min: 150, name: 'Воин тени' }]);
+  assert.deepEqual([study.rank(149).min, study.rank(149).next], [50, { min: 150, name: 'Воин тени' }]);
+  assert.deepEqual([study.rank(150).min, study.rank(150).next], [150, { min: 300, name: 'Мастер клинка' }]);
+  assert.deepEqual([study.rank(300).min, study.rank(300).next], [300, { min: 600, name: 'Сэнсэй' }]);
+  assert.deepEqual([study.rank(599).min, study.rank(599).next], [300, { min: 600, name: 'Сэнсэй' }]);
+  assert.deepEqual([study.rank(600).min, study.rank(600).next], [600, null]);
+  assert.deepEqual([study.rank(1000).min, study.rank(1000).next], [600, null]);
+});
+
+test('rank: toNext — сколько осталось до следующего ранга, 0 у высшего', () => {
+  assert.equal(study.rank(0).toNext, 50);
+  assert.equal(study.rank(49).toNext, 1);
+  assert.equal(study.rank(50).toNext, 100);
+  assert.equal(study.rank(63).toNext, 87);
+  assert.equal(study.rank(149).toNext, 1);
+  assert.equal(study.rank(150).toNext, 150);
+  assert.equal(study.rank(599).toNext, 1);
+  assert.equal(study.rank(600).toNext, 0);
+  assert.equal(study.rank(1000).toNext, 0);
+});
+
+test('rank: progress — доля пути от min до next.min (0..1), 1 у высшего', () => {
+  assert.equal(study.rank(0).progress, 0);
+  assert.equal(study.rank(25).progress, 0.5);
+  assert.ok(Math.abs(study.rank(49).progress - 49 / 50) < 1e-9);
+  assert.equal(study.rank(50).progress, 0);
+  assert.equal(study.rank(100).progress, 0.5);
+  assert.equal(study.rank(225).progress, 0.5);
+  assert.equal(study.rank(450).progress, 0.5);
+  assert.equal(study.rank(600).progress, 1);
+  assert.equal(study.rank(5000).progress, 1);
+  for (const n of [0, 1, 49, 50, 149, 150, 299, 300, 599, 600, 2000]) {
+    const p = study.rank(n).progress;
+    assert.ok(p >= 0 && p <= 1, 'learned=' + n);
+  }
+});
+
+test('rank: мусорный вход (отрицательное, NaN, не число, дробное) не бросает и даёт «Ученик»', () => {
+  for (const v of [-5, NaN, undefined, null, 'x', Infinity * 0]) {
+    const r = study.rank(v);
+    assert.equal(r.index, 0, String(v));
+    assert.equal(r.name, 'Ученик');
+    assert.equal(r.toNext, 50);
+  }
+  assert.equal(study.rank(49.9).index, 0);
+});
+
+test('rank: согласован со schema.RANK_STEPS (имена и пороги берутся оттуда)', () => {
+  const schema = require('../js/lib/schema.js');
+  schema.RANK_STEPS.forEach((step, i) => {
+    const r = study.rank(step.min);
+    assert.equal(r.index, i);
+    assert.equal(r.name, step.name);
+    assert.equal(r.min, step.min);
+  });
+});
+
+// ---------- 1.2.0: wordStats ----------
+const WS_DECK = () => mkDeck([
+  { id: 'w_own00001', level: 'A1' }, { id: 'w_own00002', level: 'C1' }, { id: 'w_own00003', level: 'B1' },
+  { id: 'w_own00004', level: 'A2' }, { id: 'w_own00005', level: 'A1' }
+]);
+
+test('wordStats: пустая колода и пустой прогресс — нули; все новые', () => {
+  assert.deepEqual(study.wordStats(mkDeck([]), {}, T), { total: 0, started: 0, learned: 0, due: 0, fresh: 0 });
+  assert.deepEqual(study.wordStats(WS_DECK(), {}, T), { total: 5, started: 0, learned: 0, due: 0, fresh: 5 });
+});
+
+test('wordStats: total/started/learned/due/fresh по всем карточкам колоды независимо от уровня', () => {
+  const progress = {
+    w_own00001: mkEntry({ box: 4, due: '2026-12-15' }),   // выучено
+    w_own00002: mkEntry({ box: 1, due: T }),               // в изучении, due
+    w_own00003: mkEntry({ box: 2, due: '2026-12-04' }),    // в изучении, не due
+    w_own00004: mkEntry({ box: 6, due: '2026-11-01' })     // выучено и due
+  };
+  const s = study.wordStats(deepFreeze(WS_DECK()), deepFreeze(progress), T);
+  assert.deepEqual(s, { total: 5, started: 4, learned: 2, due: 2, fresh: 1 });
+});
+
+test('wordStats: граница LEARNED_BOX (box 3 — не выучено, box 4 — выучено); due === today — due, завтра — нет', () => {
+  const deck = mkDeck([{ id: 'w_own00001' }, { id: 'w_own00002' }, { id: 'w_own00003' }]);
+  const s = study.wordStats(deck, {
+    w_own00001: mkEntry({ box: 3, due: '2026-12-08' }),
+    w_own00002: mkEntry({ box: 4, due: '2026-12-15' }),
+    w_own00003: mkEntry({ box: 1, due: '2026-12-02' })
+  }, T);
+  assert.equal(s.learned, 1);
+  assert.equal(s.due, 0);
+  assert.equal(study.wordStats(deck, { w_own00003: mkEntry({ box: 1, due: T }) }, T).due, 1);
+});
+
+test('wordStats: записи вне колоды (в т.ч. старые b_*) не учитываются; вход не мутируется; инвариант started + fresh = total', () => {
+  const deck = WS_DECK();
+  const progress = deepFreeze({
+    b_give_up: mkEntry({ box: 6, due: '2027-01-01' }), 'b_give-up': mkEntry({ box: 5 }), w_ghost001: mkEntry({ box: 4 }),
+    w_own00005: mkEntry({ box: 2, due: T })
+  });
+  const s = study.wordStats(deck, progress, T);
+  assert.deepEqual(s, { total: 5, started: 1, learned: 0, due: 1, fresh: 4 });
+  assert.equal(s.started + s.fresh, s.total);
+});
+
+test('wordStats: learned совпадает с входом для rank (выучено 63 → «Ниндзя», до «Воин тени» 87)', () => {
+  const spec = []; const progress = {};
+  for (let i = 0; i < 63; i++) { const id = 'w_l' + String(i).padStart(7, '0'); spec.push({ id: id }); progress[id] = mkEntry({ box: 5, due: '2026-12-20' }); }
+  for (let i = 0; i < 20; i++) { const id = 'w_s' + String(i).padStart(7, '0'); spec.push({ id: id }); progress[id] = mkEntry({ box: 2, due: '2026-12-05' }); }
+  for (let i = 0; i < 37; i++) spec.push({ id: 'w_n' + String(i).padStart(7, '0') });
+  const s = study.wordStats(mkDeck(spec), progress, T);
+  assert.deepEqual(s, { total: 120, started: 83, learned: 63, due: 0, fresh: 37 });
+  const r = study.rank(s.learned);
+  assert.equal(r.name, 'Ниндзя');
+  assert.equal(r.toNext, 87);
+  assert.equal(r.next.name, 'Воин тени');
+});
+
+// ---------- 1.2.0: resetAll ----------
+test('resetAll: удаляет записи progress ВСЕХ карточек колоды (своих слов); остальное (b_*, вне колоды) остаётся', () => {
+  const deck = mkDeck([{ id: 'w_own00001', level: 'A1' }, { id: 'w_own00002', level: 'C1' }, { id: 'w_own00003' }]);
+  const progress = {
+    w_own00001: mkEntry({ box: 5 }), w_own00002: mkEntry({ box: 2 }),   // w_own00003 — без записи
+    'b_give-up': mkEntry({ box: 3 }), w_ghost001: mkEntry({ box: 6 })
+  };
+  const r = study.resetAll(deepFreeze(progress), deck);
+  assert.deepEqual(Object.keys(r).sort(), ['b_give-up', 'w_ghost001']);
+  assert.deepEqual(r['b_give-up'], progress['b_give-up']);
+});
+
+test('resetAll: пустая колода / пустой прогресс — прогресс равен исходному; вход не мутируется', () => {
+  const progress = deepFreeze({ w_own00001: mkEntry() });
+  assert.deepEqual(study.resetAll(progress, mkDeck([])), progress);
+  assert.deepEqual(study.resetAll({}, mkDeck([{ id: 'w_own00001' }])), {});
+  assert.deepEqual(study.resetAll(undefined, mkDeck([{ id: 'w_own00001' }])), {});
+  assert.equal(Object.keys(progress).length, 1);
+});
+
+test('resetAll: лог и серия не входят в сигнатуру — после сброса новые слова снова fresh, due пуст', () => {
+  const deck = mkDeck([{ id: 'w_own00001' }, { id: 'w_own00002' }]);
+  const progress = { w_own00001: mkEntry({ due: T }), w_own00002: mkEntry({ box: 4, due: '2026-12-15' }) };
+  const after = study.resetAll(progress, deck);
+  const q = study.buildQueue(deck, after, T, OPTS(10, 0));
+  assert.deepEqual(q.due, []);
+  assert.deepEqual(ids(q.fresh), ['w_own00001', 'w_own00002']);
 });

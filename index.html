@@ -12,7 +12,7 @@
   <meta name="apple-mobile-web-app-title" content="Poliglot">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="format-detection" content="telephone=no">
-  <meta name="description" content="Poliglot — английские слова A1–C1 карточками с интервальными повторами">
+  <meta name="description" content="Poliglot — свои английские слова карточками с интервальными повторами">
   <title>Poliglot</title>
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
@@ -34,17 +34,11 @@
   <script defer src="js/lib/study.js"></script>
   <script defer src="js/lib/speech.js"></script>
   <script defer src="js/lib/swupdate.js"></script>
-  <script defer src="js/data/a1.js"></script>
-  <script defer src="js/data/a2.js"></script>
-  <script defer src="js/data/b1.js"></script>
-  <script defer src="js/data/b2.js"></script>
-  <script defer src="js/data/c1.js"></script>
   <script defer src="js/ui/dom.js"></script>
   <script defer src="js/ui/components.js"></script>
   <script defer src="js/ui/registry.js"></script>
   <script defer src="js/ui/router.js"></script>
   <script defer src="js/ui/platform.js"></script>
-  <script defer src="js/ui/screens/levels.js"></script>
   <script defer src="js/ui/screens/learn.js"></script>
   <script defer src="js/ui/screens/words.js"></script>
   <script defer src="js/ui/screens/more.js"></script>
@@ -54,7 +48,6 @@
   <!-- Спрайт иконок (24×24). Обводка — класс .icon, заливка — .icon-fill -->
   <svg class="sprite" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false">
     <symbol id="i-shuriken" viewBox="2 2 20 20"><path fill-rule="evenodd" d="M15.28 2.98 14.83 10.68 21.02 15.28 13.32 14.83 8.72 21.02 9.17 13.32 2.98 8.72 10.68 9.17Z M10.44 12A1.56 1.56 0 1 0 13.56 12 1.56 1.56 0 1 0 10.44 12Z"/></symbol>
-    <symbol id="i-levels" viewBox="0 0 24 24"><path d="M4 20h16"/><path d="M6 20v-5h3.5v5M10.25 20v-9h3.5v9M14.5 20V6H18v14"/></symbol>
     <symbol id="i-scroll" viewBox="0 0 24 24"><path d="M8 21h11a2 2 0 0 0 2-2v-2H10v2a2 2 0 1 1-4 0V5a2 2 0 1 0-4 0v3h4"/><path d="M19 17V5a2 2 0 0 0-2-2H4"/><path d="M10 8h6M10 12h5"/></symbol>
     <symbol id="i-more" viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="7" height="7" rx="2"/><rect x="13.5" y="3.5" width="7" height="7" rx="2"/><rect x="3.5" y="13.5" width="7" height="7" rx="2"/><rect x="13.5" y="13.5" width="7" height="7" rx="2"/></symbol>
     <symbol id="i-speaker" viewBox="0 0 24 24"><path d="M11 5 6 9H2.5v6H6l5 4Z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.5 5.5a9.5 9.5 0 0 1 0 13"/></symbol>

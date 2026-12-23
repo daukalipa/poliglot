@@ -1,24 +1,23 @@
 'use strict';
-// Тесты js/lib/route.js (ARCHITECTURE.md §5): #/levels, #/learn, #/more, #/words, #/words/new, #/words/edit/:id.
+// Тесты js/lib/route.js (ARCHITECTURE.md §5): #/learn, #/more, #/words, #/words/new, #/words/edit/:id.
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const route = require('../js/lib/route.js');
 
 const LEARN_ROUTE = { section: 'learn', parts: [], query: {} };
 
-test('SECTIONS = levels, learn, words, more', () => {
-  assert.deepEqual(route.SECTIONS, ['levels', 'learn', 'words', 'more']);
+test('SECTIONS = learn, words, more (1.2.0: раздел levels убран)', () => {
+  assert.deepEqual(route.SECTIONS, ['learn', 'words', 'more']);
 });
 
 test('parseHash: раздел без частей', () => {
   assert.deepEqual(route.parseHash('#/learn'), LEARN_ROUTE);
-  assert.deepEqual(route.parseHash('#/levels'), { section: 'levels', parts: [], query: {} });
   assert.deepEqual(route.parseHash('#/more'), { section: 'more', parts: [], query: {} });
   assert.deepEqual(route.parseHash('#/words'), { section: 'words', parts: [], query: {} });
 });
 
 test('parseHash: все известные разделы', () => {
-  for (const s of ['levels', 'learn', 'words', 'more']) assert.equal(route.parseHash('#/' + s).section, s);
+  for (const s of ['learn', 'words', 'more']) assert.equal(route.parseHash('#/' + s).section, s);
 });
 
 test('parseHash: части маршрута слов', () => {
@@ -60,7 +59,6 @@ test('parseHash: __proto__ в query не загрязняет прототип',
 
 test('buildHash: сборка с частями и кодирование', () => {
   assert.equal(route.buildHash('learn'), '#/learn');
-  assert.equal(route.buildHash('levels'), '#/levels');
   assert.equal(route.buildHash('words'), '#/words');
   assert.equal(route.buildHash('words', 'new'), '#/words/new');
   assert.equal(route.buildHash('words', 'edit', 'w_aaaaaaa1'), '#/words/edit/w_aaaaaaa1');
@@ -73,12 +71,19 @@ test('buildHash/parseHash: круговой обход', () => {
   assert.deepEqual(route.parseHash(h), { section: 'words', parts: ['edit', 'w_abc 123'], query: {} });
 });
 
-test('parentRoute: корни вкладок (levels, learn, more) → null', () => {
-  for (const r of ['#/levels', '#/learn', '#/more']) assert.equal(route.parentRoute(r), null, r);
+test('parentRoute: корни вкладок (words, learn, more) → null', () => {
+  for (const r of ['#/words', '#/learn', '#/more']) assert.equal(route.parentRoute(r), null, r);
 });
 
-test('parentRoute: #/words → #/more', () => {
-  assert.equal(route.parentRoute('#/words'), '#/more');
+test('1.2.0: старая закладка #/levels канонизируется в #/words (parseHash и parentRoute)', () => {
+  assert.deepEqual(route.parseHash('#/levels'), { section: 'words', parts: [], query: {} });
+  assert.deepEqual(route.parseHash('#/levels/'), { section: 'words', parts: [], query: {} });
+  assert.equal(route.parseHash('#/levels?x=1').section, 'words');
+  assert.equal(route.parentRoute('#/levels'), null);
+});
+
+test('1.2.0: #/levels не раздел — buildHash/SECTIONS его не знают', () => {
+  assert.equal(route.SECTIONS.includes('levels'), false);
 });
 
 test('parentRoute: #/words/… (new, edit/:id) → #/words', () => {

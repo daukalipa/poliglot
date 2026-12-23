@@ -1,4 +1,4 @@
-// Колода: встроенный словарь (Poliglot.data) + свои слова → упорядоченный список карточек.
+// Колода: свои слова (+ необязательный словарь data в формате 1.1; с 1.2.0 приложение его не передаёт) → карточки.
 // Card = {id, en, ru, example, level, custom, order}. Строится на каждый рендер, вход не мутируется.
 (function (root, factory) {
   'use strict';
@@ -126,7 +126,7 @@
     return { fresh: fresh, dups: dups };
   }
 
-  // Все id встроенного словаря в порядке LEVELS / файла (для tools/dict-lock.js)
+  // Все id словаря data в порядке LEVELS / файла (совместимость с 1.1)
   function allBuiltinIds(data) {
     var out = [];
     schema.LEVELS.forEach(function (level) {

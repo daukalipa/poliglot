@@ -19,7 +19,17 @@
 
   var LEVELS = deepFreeze(['A1', 'A2', 'B1', 'B2', 'C1']);
 
+  // 1.1: ранг по уровню (совместимость, UI больше не использует)
   var RANKS = deepFreeze({ A1: 'Ученик', A2: 'Ниндзя', B1: 'Воин тени', B2: 'Мастер клинка', C1: 'Сэнсэй' });
+
+  // 1.2: ранг по числу выученных слов (box >= LEARNED_BOX); пороги по возрастанию
+  var RANK_STEPS = deepFreeze([
+    { min: 0, name: 'Ученик' },
+    { min: 50, name: 'Ниндзя' },
+    { min: 150, name: 'Воин тени' },
+    { min: 300, name: 'Мастер клинка' },
+    { min: 600, name: 'Сэнсэй' }
+  ]);
 
   // Направление карточек: en-ru — лицо английское (по умолчанию), ru-en — лицо русское
   var DIRECTIONS = deepFreeze(['en-ru', 'ru-en']);
@@ -90,6 +100,7 @@
     CURRENT_SCHEMA_VERSION: CURRENT_SCHEMA_VERSION,
     LEVELS: LEVELS,
     RANKS: RANKS,
+    RANK_STEPS: RANK_STEPS,
     DIRECTIONS: DIRECTIONS,
     DEFAULT_SETTINGS: DEFAULT_SETTINGS,
     LIMITS: LIMITS,

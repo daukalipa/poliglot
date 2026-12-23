@@ -10,8 +10,11 @@
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
 
-  var SECTIONS = ['levels', 'learn', 'words', 'more'];
-  var TAB_ROOTS = ['levels', 'learn', 'more'];
+  var SECTIONS = ['learn', 'words', 'more'];
+  var TAB_ROOTS = ['words', 'learn', 'more'];
+  // Старые закладки (до 1.2.0): раздел → канонический корень вкладки
+  var LEGACY = { levels: 'words' };
+  var hasOwn = Object.prototype.hasOwnProperty;
   var BAD_KEYS = ['__proto__', 'constructor', 'prototype'];
 
   function defaultRoute() { return { section: 'learn', parts: [], query: {} }; }
@@ -27,6 +30,7 @@
     var path = qi >= 0 ? body.slice(0, qi) : body;
     var qs = qi >= 0 ? body.slice(qi + 1) : '';
     var parts = path.split('/').filter(function (p) { return p !== ''; }).map(safeDecode);
+    if (parts.length && hasOwn.call(LEGACY, parts[0])) parts = [LEGACY[parts[0]]];
     if (!parts.length || SECTIONS.indexOf(parts[0]) < 0) return defaultRoute();
     // Обычный {} (тесты сравнивают deepStrictEqual с литералом), поэтому опасные ключи отсекаются явно,
     // а запись идёт только собственным свойством
@@ -48,15 +52,12 @@
     return '#/' + parts.map(function (p) { return encodeURIComponent(String(p)); }).join('/');
   }
 
-  // Родитель для кнопки «Назад»: у корней вкладок (levels, learn, more) родителя нет (null);
-  // #/words → #/more; #/words/… (new, edit/<id>, bulk) → #/words
+  // Родитель для кнопки «Назад»: у корней вкладок (words, learn, more) родителя нет (null);
+  // #/words/… (new, edit/<id>, bulk) → #/words
   function parentRoute(route) {
     var r = typeof route === 'string' ? parseHash(route) : (route && route.section ? route : defaultRoute());
     var parts = r.parts || [];
-    if (!parts.length) {
-      if (TAB_ROOTS.indexOf(r.section) >= 0) return null;
-      return '#/more';
-    }
+    if (!parts.length) return TAB_ROOTS.indexOf(r.section) >= 0 ? null : '#/learn';
     return '#/' + r.section;
   }
 

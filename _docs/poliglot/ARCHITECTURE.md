@@ -4,7 +4,7 @@
 
 ## 1. Решение в одном абзаце
 
-Два слоя плюс слой данных. **Чистая логика** `js/lib/*.js` — UMD-модули: в браузере регистрируют себя в `window.Poliglot.<module>`, в Node — `module.exports` с зависимостями через `require`; без DOM, `localStorage`, `Date.now` (время и хранилище передаются параметрами). **UI** `js/ui/**` — IIFE в `window.Poliglot.ui.*`. **Словарь** `js/data/{a1,a2,b1,b2,c1}.js` — отдельный слой, в состояние не копируется. В `localStorage` лежит разреженная карта прогресса по id карточки, свои слова, настройки и дневной лог. Сессии в памяти нет: экран «Учить» строит очередь чистой функцией от (колода, прогресс, сегодня, уровень, лимит); отвеченная карточка выпадает из очереди сама. В памяти только список retry («показать ещё раз») и флаг переворота карточки. Подключение — только классические `<script defer src>` в строго заданном порядке (§3). Без ES-модулей, сборки и зависимостей.
+Два слоя. **Чистая логика** `js/lib/*.js` — UMD-модули: в браузере регистрируют себя в `window.Poliglot.<module>`, в Node — `module.exports` с зависимостями через `require`; без DOM, `localStorage`, `Date.now` (время и хранилище передаются параметрами). **UI** `js/ui/**` — IIFE в `window.Poliglot.ui.*`. Встроенного словаря нет (с 1.2.0 слой `js/data` удалён): колода — только свои слова пользователя. В `localStorage` лежит разреженная карта прогресса по id карточки, свои слова, настройки и дневной лог. Сессии в памяти нет: экран «Учить» строит очередь чистой функцией от (колода, прогресс, сегодня, лимит); отвеченная карточка выпадает из очереди сама. В памяти только список retry («показать ещё раз») и флаг переворота карточки. Подключение — только классические `<script defer src>` в строго заданном порядке (§3). Без ES-модулей, сборки и зависимостей.
 
 ## 2. UMD-шаблон
 
@@ -28,7 +28,7 @@
 
 Правила: `'use strict'`; зависимости только через параметры factory; в браузерной ветке проверка, что зависимость загружена раньше; модуль без зависимостей — `factory()`; `Date.now()`, `new Date()` без аргумента, `localStorage`, `document`, `window` в `js/lib` запрещены; входные данные не мутируются.
 
-Файл словаря `js/data/<уровень>.js` — другой UMD-шаблон (формат — [DATA-MODEL.md §«Формат словаря»](DATA-MODEL.md)): в Node `module.exports = {level, words}`, в браузере `window.Poliglot.data[level]`, где `level` — `'A1'`…`'C1'`.
+До 1.2.0 был ещё слой словаря `js/data/<уровень>.js` (`window.Poliglot.data[level]`); он удалён вместе с `tools/dict-lock.js`. `Poliglot.data` в браузере больше нет — тест `browser-path` это проверяет.
 
 ## 3. Порядок `<script defer>`
 
@@ -36,13 +36,12 @@
 js/version.js
 js/lib/dates.js → format.js → ids.js → route.js → schema.js → validate.js → migrations.js
       → store.js → backup.js → srs.js → deck.js → study.js → speech.js → swupdate.js
-js/data/a1.js → a2.js → b1.js → b2.js → c1.js
 js/ui/dom.js → components.js → registry.js → router.js → platform.js
-js/ui/screens/levels.js → learn.js → words.js → more.js
+js/ui/screens/learn.js → words.js → more.js
 js/ui/app.js
 ```
 
-Тест `browser-path` проверяет порядок в `index.html`, паритет `require('js/data/a1.js')` и `Poliglot.data.A1`, и что модули с зависимостями (validate, srs, deck, study, store, backup) грузятся после своих зависимостей. `index.html` не содержит inline-скриптов, `type="module"` и `on*`-атрибутов.
+Всего 24 скрипта: version + 14 lib + 5 ui + 3 screens + app. Тест `browser-path` проверяет порядок в `index.html`, отсутствие `js/data` и `screens/levels.js`, и что модули с зависимостями (validate, srs, deck, study, store, backup) грузятся после своих зависимостей. `index.html` не содержит inline-скриптов, `type="module"` и `on*`-атрибутов.
 
 ## 4. Файлы проекта
 
@@ -53,35 +52,33 @@ js/ui/app.js
 | `index.html` | Мета, CSP как в Damu, спрайт SVG-иконок (сюрикен, динамик, огонь, свиток и т. п.), `<script defer>` в порядке §3 | адаптация |
 | `manifest.webmanifest` | `name`/`short_name` «Poliglot», `id`/`start_url`/`scope` = `"./"`, `display: standalone`, цвета под палитру | адаптация |
 | `sw.js` | Префикс `poliglot-`, свой `ASSETS` (§10) | адаптация |
-| `package.json` | Скрипты `test`, `test:tz`, `icons`, `serve`, `dict:lock` | адаптация |
+| `package.json` | Скрипты `test`, `test:tz`, `icons`, `serve` (1.2.0: `dict:lock` удалён) | адаптация |
 | `.gitignore` | `poliglot-*.json`, `.DS_Store`, `node_modules/` | новый |
 | `.nojekyll` | — | копия |
 | `README.md` | Описание и установка | новый |
-| `css/app.css` | Структурные блоки Damu + новая тема, плитки, карточка-свиток | адаптация |
+| `css/app.css` | Структурные блоки Damu + новая тема, карточка ранга, карточка-свиток | адаптация |
 | `icons/{apple-touch-icon,icon-192,icon-512,icon-maskable-512}.png`, `icons/icon.svg` | Генерируются `tools/make-icons.js` | новый |
-| `js/version.js` | `APP_VERSION = '1.1.0'` | namespace |
+| `js/version.js` | `APP_VERSION = '1.2.0'` | namespace |
 | `js/lib/dates.js`, `format.js`, `ids.js`, `migrations.js` (пустая таблица v1), `swupdate.js` | — | namespace |
-| `js/lib/route.js` | Секции `levels`, `learn`, `words`, `more`; дефолт `learn` | адаптация |
-| `js/lib/schema.js` | Константы и пустое состояние | новый (по образцу) |
+| `js/lib/route.js` | Секции `learn`, `words`, `more`; дефолт `learn`; старый `#/levels` → `words` | адаптация |
+| `js/lib/schema.js` | Константы (в т.ч. `RANK_STEPS`, 1.2.0) и пустое состояние | новый (по образцу) |
 | `js/lib/validate.js` | `sanitizeState`, `normalizeWordInput`, `parseWordList` (1.1.0), `canAddWord`, `isValidId` | новый (по образцу) |
 | `js/lib/store.js` | Без `purge`, `scrubSnapshot`, `wipe`; день ротации автокопии с часом 0 | адаптация |
 | `js/lib/backup.js` | Конверт `app:'poliglot'`, сводка, имя файла; без `isBackupDue` | адаптация |
 | `js/lib/srs.js` | Ядро Лейтнера; без массового ввода | адаптация |
-| `js/lib/deck.js`, `study.js`, `speech.js` | Колода, очередь дня, речь | новый |
-| `js/data/{a1,a2,b1,b2,c1}.js` | Словарь по 150–200 слов на уровень | новый |
+| `js/lib/deck.js`, `study.js`, `speech.js` | Колода, очередь дня, ранг и сводка слов (1.2.0), речь | новый |
 | `js/ui/dom.js` | Безопасный `h()` | namespace |
 | `js/ui/components.js` | Оставлено только реально нужное (убраны check, ring, segmented, dots, chip, toggle, stat и метки Damu) | адаптация |
 | `js/ui/registry.js` | `register`, `get`, `tabs`, `isTab`; «Ещё» — обычная вкладка | адаптация |
 | `js/ui/router.js` | Дефолт `#/learn` | адаптация |
 | `js/ui/platform.js` | Без `forgetOffline`, `removeDamuKeys`; добавлен адаптер речи | адаптация |
-| `js/ui/screens/{levels,learn,words,more}.js` | Экраны | новый |
+| `js/ui/screens/{learn,words,more}.js` | Экраны (1.2.0: `levels.js` удалён) | новый |
 | `js/ui/app.js` | Без today-баннеров, wipe, ics; добавлены `ctx.deck`, речь, редирект первого запуска | адаптация |
 | `tools/make-icons.js` | `encodePng` без изменений; новая геометрия и цвета | адаптация |
 | `tools/serve.js` | `DAMU_BASE` → `POLIGLOT_BASE` | копия + переименование переменной |
-| `tools/dict-lock.js` | Дописывает новые id в lock-файл | новый |
 | `tests/helpers/fake-storage.js` | — | копия |
 | `tests/helpers/fixtures.js` | `emptyState`, `mkWord`, `mkEntry`, `mkDeck` | адаптация |
-| `tests/fixtures/backup-v1.json`, `tests/fixtures/dict-ids.json` | Фикстуры | новый |
+| `tests/fixtures/backup-v1.json` | Фикстура бэкапа v1 (с прогрессом по старым `b_*`) | новый |
 | `tests/*.test.js` | См. §15 | — |
 | `_docs/poliglot/{README,ARCHITECTURE,DATA-MODEL,LOGIC}.md` | Документация | новый |
 
@@ -90,23 +87,23 @@ js/ui/app.js
 ## 5. Роутинг (hash)
 
 ```
-#/levels
 #/learn
 #/more
 #/words  #/words/new  #/words/edit/:id  #/words/bulk
 ```
 
-- `route.SECTIONS = ['levels','learn','words','more']`. Пустой, неизвестный или мусорный хеш → `{section:'learn', parts:[], query:{}}`, адрес переписывается на `#/learn` через `history.replaceState` (без новой записи истории).
+- `route.SECTIONS = ['learn','words','more']`. Пустой, неизвестный или мусорный хеш → `{section:'learn', parts:[], query:{}}`, адрес переписывается на `#/learn` через `history.replaceState` (без новой записи истории).
+- Старая закладка `#/levels` (`#/levels/…`, `#/levels?…`) → раздел «Мои слова»; роутер переписывает адрес на голый `#/words` (вложенные части и query отбрасываются) тем же `replaceState`.
 - `parseHash(hash) → {section, parts, query}`; `buildHash(section, ...parts)` → `'#/section/part1/part2'`, части кодируются `encodeURIComponent`.
-- `parentRoute`: `#/levels`, `#/learn`, `#/more` → `null` (корни); `#/words` → `#/more`; `#/words/…` (new, edit/:id, bulk) → `#/words`.
-- Вкладки таб-бара: **Уровни, Учить, Ещё**. Для маршрутов `words` подсвечивается «Ещё».
-- Стартовый маршрут — `#/learn`; если `store.load().status === 'empty'` (первый запуск) — редирект на `#/levels`.
+- `parentRoute`: `#/words`, `#/learn`, `#/more` (и `#/levels`) → `null` (корни вкладок); `#/words/…` (new, edit/:id, bulk) → `#/words`.
+- Вкладки таб-бара: **Мои слова, Учить, Ещё** (`words` order 10, `learn` 20, `more` 30). Для `#/words/…` подсвечивается «Мои слова».
+- Стартовый маршрут — `#/learn`; если `store.load().status === 'empty'` (первый запуск) — редирект на `#/words`.
 
 ## 6. Реестр экранов (`js/ui/registry.js`)
 
 `register(def)`, `get(section)`, `tabs()`, `isTab(section)`. Экран — `render(ctx) → Node`. «Ещё» — обычная вкладка. Экраны не знают друг о друге, только через `ctx.nav`.
 
-`ctx = {state, deck, today, route, store, nav, ui}`. `ctx.deck = deck.buildDeck(Poliglot.data, state.words)` строится **на каждый рендер**.
+`ctx = {state, deck, today, route, store, nav, ui}`. `ctx.deck = deck.buildDeck(null, state.words)` (только свои слова) строится **на каждый рендер**.
 
 ## 7. Поток данных
 
@@ -142,21 +139,22 @@ js/ui/app.js
 
 Запись: `try/catch` на `QuotaExceededError` → тост, изменения `update` остаются в памяти, `update` возвращает `{ok:false, error}`; `replaceAll` и `restorePreimport` атомарны — при ошибке записи состояние в памяти прежнее, подписчики не уведомляются, снимок до импорта, созданный этой операцией, удаляется (прежний возвращается); `readOnly` блокирует любую запись. Откат: `restorePreimport()` после успешной записи удаляет `poliglot.backup.preimport`; `replaceAll(state, {reason:'import'})` пишет снимок и в «пустом» приложении. `discardCorrupt()` — после успешной передачи файла. Ротация автокопии: день считается с часом 0.
 
-## 9. Данные и словарь
+## 9. Данные
 
 Подробности — [DATA-MODEL.md](DATA-MODEL.md). Здесь важное для архитектуры:
 
-- Словарь **не копируется** в состояние и не входит в бэкап; прогресс связан со словарём только по id карточки.
-- Слово удалено из словаря → прогресс остаётся, но игнорируется (колода его не содержит); ничего не чистится.
-- id встроенного слова — `b_<slug(en)>`; при правке написания `en` старый id закрепляется полем `id` в записи словаря. Lock-файл `tests/fixtures/dict-ids.json` не даёт «потерять» выпущенный id.
+- Колода — только свои слова (`words[]`, id `w_…`). Встроенного словаря с 1.2.0 нет.
+- Прогресс старых версий по встроенным словам (`b_<slug>`) остаётся в `progress`, проходит санитизацию и импорт без предупреждений, но вне колоды и нигде не учитывается; ничего не чистится.
+- `settings.level` и `words[].level` остаются в модели ради совместимости; UI их не показывает, новые слова молча получают `settings.level`.
+- Ранг считается на лету из числа выученных слов колоды (`study.wordStats` → `study.rank`), в состоянии не хранится.
 
 ## 10. Service worker (`sw.js`)
 
 Копия `damu/sw.js` с правками:
 
 ```js
-var CACHE_VERSION = 'poliglot-1.1.0';   // тест сверяет с APP_VERSION
-var ASSETS = [ /* 38 путей без './' */ ];
+var CACHE_VERSION = 'poliglot-1.2.0';   // тест сверяет с APP_VERSION
+var ASSETS = [ /* 32 пути без './' */ ];
 ```
 
 - **install**: `cache.addAll` запросами `{cache:'reload'}`; **без** автоматического `skipWaiting`.
@@ -165,11 +163,11 @@ var ASSETS = [ /* 38 путей без './' */ ];
 - Регистрация: только при `isSecureContext` и протоколе `http(s)`.
 - `'./'` в `ASSETS` **намеренно нет**: навигация на `./` и так отдаётся из кэша как `index.html`.
 
-`ASSETS` (38): `index.html`, `manifest.webmanifest`, `css/app.css`; 5 файлов иконок (4 PNG + `icons/icon.svg`); `js/version.js`; 14 файлов `js/lib`; 5 файлов `js/data`; 6 файлов `js/ui`; 4 файла `js/ui/screens`. Не кэшируются `tests/`, `tools/`, `package.json`, `README.md`, `_docs/`. Тест сверяет `ASSETS` с диском и `<script>`.
+`ASSETS` (32): `index.html`, `manifest.webmanifest`, `css/app.css`; 5 файлов иконок (4 PNG + `icons/icon.svg`); `js/version.js`; 14 файлов `js/lib`; 6 файлов `js/ui`; 3 файла `js/ui/screens`. Не кэшируются `tests/`, `tools/`, `package.json`, `README.md`, `_docs/`. Тест сверяет `ASSETS` с диском и `<script>`.
 
 ### Обновление
 
-Новый SW ждёт (waiting) → баннер «Доступна новая версия» на «Уровнях» (и точка на вкладке «Ещё») → по нажатию `postMessage('SKIP_WAITING')` → `controllerchange` → **один** `reload`. Решение о перезагрузке — чистая функция `Poliglot.swupdate.shouldReloadOnControllerChange({hadController, updateRequested, reloading})` (как в Damu): первая установка SW перезагрузку не вызывает. Проверка обновления — при `visibilitychange` (не чаще раза в час) и кнопкой «Ещё» → «Проверить обновление».
+Новый SW ждёт (waiting) → баннер «Доступна новая версия» на «Моих словах» (и точка на вкладке «Ещё») → по нажатию `postMessage('SKIP_WAITING')` → `controllerchange` → **один** `reload`. Решение о перезагрузке — чистая функция `Poliglot.swupdate.shouldReloadOnControllerChange({hadController, updateRequested, reloading})` (как в Damu): первая установка SW перезагрузку не вызывает. Проверка обновления — при `visibilitychange` (не чаще раза в час) и кнопкой «Ещё» → «Проверить обновление».
 
 ### Процедура релиза
 
@@ -178,10 +176,9 @@ var ASSETS = [ /* 38 путей без './' */ ];
 1. Внести правки.
 2. **Обязательно** поднять версию: `APP_VERSION` в `js/version.js` и `CACHE_VERSION = 'poliglot-<ver>'` в `sw.js` (тест проверяет равенство). Без этого cache-first SW продолжит отдавать старые файлы — обновление до установленного приложения **не дойдёт**.
 3. Новые файлы приложения добавить в `ASSETS` (`sw.js`), новые скрипты — ещё и в `index.html` в порядке §3; тест сверяет `ASSETS` с диском и `<script>`. `'./'` в `ASSETS` не добавлять.
-4. **Если менялся словарь** (`js/data/*.js`) — `npm run dict:lock` (дописывает новые id в `tests/fixtures/dict-ids.json`, ничего не удаляет). Намеренно убранное слово — вручную в `retired`.
-5. `npm test && npm run test:tz` — 0 fail. По желанию локально в подкаталоге: `POLIGLOT_BASE=/poliglot/ node tools/serve.js` → `http://localhost:8080/poliglot/`.
-6. `git commit` + `git push`.
-7. Через 1–2 минуты открыть приложение на iPhone → баннер «Доступна новая версия» → «Обновить». Нет баннера — свернуть и снова открыть либо «Ещё → Проверить обновление».
+4. `npm test && npm run test:tz` — 0 fail. По желанию локально в подкаталоге: `POLIGLOT_BASE=/poliglot/ node tools/serve.js` → `http://localhost:8080/poliglot/`.
+5. `git commit` + `git push`.
+6. Через 1–2 минуты открыть приложение на iPhone → баннер «Доступна новая версия» → «Обновить». Нет баннера — свернуть и снова открыть либо «Ещё → Проверить обновление».
 
 ### Manifest
 
@@ -196,7 +193,7 @@ var ASSETS = [ /* 38 путей без './' */ ];
 `daukalipa.github.io` общий с Damu и другими проектами аккаунта. Следствия (риск принят):
 
 - Все ключи `localStorage` — с префиксом `poliglot.` (`poliglot.state`, `poliglot.backup.*`, `poliglot.corrupt`, `poliglot.probe`, `poliglot.ui.hideInstallHint`); кэши SW — `poliglot-<версия>`; удаляются только они.
-- `localStorage` во вкладке Safari общий с другими проектами, квота ~5 МБ на origin, Safari чистит данные сайта через 7 дней. Установленное приложение — отдельное хранилище → баннер «Установи на экран Домой» на «Уровнях».
+- `localStorage` во вкладке Safari общий с другими проектами, квота ~5 МБ на origin, Safari чистит данные сайта через 7 дней. Установленное приложение — отдельное хранилище → баннер «Установи на экран Домой» на «Моих словах».
 - Cache Storage общий на origin → префикс `poliglot-` обязателен; регистрация SW и scope — только `./`.
 
 ## 12. Речь (произношение)
@@ -249,10 +246,10 @@ manifest-src 'self' file:
 
 - Перенос как есть (только имена): `dates`, `format`, `ids`, `migrations` (новая фикстура), `swupdate`, `serve`.
 - `icons.test.js` — как есть; последний тест — оранжевый градиент и доля чёрных пикселей.
-- `architecture.test.js` — адаптация: список модулей, `.Poliglot`, префикс `poliglot-`, мета, манифест, UMD-проверка `js/data`, `damu-1.0.0` в тесте activate.
-- `browser-path.test.js` — адаптация: порядок скриптов с `js/data`; паритет `require` и `Poliglot.data.A1`; модули с зависимостями.
+- `architecture.test.js` — адаптация: список модулей, `.Poliglot`, префикс `poliglot-`, мета, манифест, `damu-1.0.0` в тесте activate; 1.2.0 — `js/data` и `screens/levels.js` отсутствуют, 24 скрипта, 32 `ASSETS`, вкладка «Мои слова», в UI нет «Уровни» / `levelStats` / `Poliglot.data`.
+- `browser-path.test.js` — адаптация: порядок скриптов (без `js/data`), `Poliglot.data` отсутствует; модули с зависимостями; колода из своих слов, `study.rank`.
 - `route`, `schema`, `backup` — адаптация. `store.test.js` — без purge/wipe. `validate.test.js` — под [DATA-MODEL.md](DATA-MODEL.md), prototype pollution сохранить. `srs.test.js` — интервалы, `answer`, `isDue`.
-- Новые: `deck.test.js`, `study.test.js`, `speech.test.js`, `dictionary.test.js` (8 проверок словаря — [DATA-MODEL.md](DATA-MODEL.md)).
+- Новые: `deck.test.js`, `study.test.js` (1.2.0: `rank`, `wordStats`, `resetAll`, очередь без уровня), `speech.test.js`. `dictionary.test.js` и `fixtures/dict-ids.json` удалены в 1.2.0 вместе со словарём.
 - Не переносятся: pills, workouts, rest, habits, skills, ics, today.
 
 ## 17. Известные риски
@@ -260,7 +257,6 @@ manifest-src 'self' file:
 - Речь на iOS: голоса асинхронны; часть голосов молчит при явном выборе; первый `speak` — только из жеста; беззвучный режим глушит звук. **Не проверено на устройстве.**
 - Общий origin: `localStorage` вкладки общий с Damu, квота ~5 МБ, 7-дневная очистка Safari; установленное приложение — отдельное хранилище.
 - Cache Storage общий на origin — префикс `poliglot-`, тест activate с `damu-1.0.0`.
-- Словарь ~900 слов: качество перевода и соответствие CEFR тестами не проверяются.
 - `status-bar-style default` — проверить на устройстве в тёмной теме.
 - Ожидающий SW на iOS может «зависнуть» — баннер + `update()`.
 - Смена часового пояса в поездке может сдвинуть день.

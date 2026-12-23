@@ -16,16 +16,17 @@
 
   function onScroll() { if (lastHash) scrollPos[lastHash] = root.scrollY; }
 
-  // Пустой / неизвестный хеш показывается как «Учить» — и адрес переписывается на #/learn
-  // через history.replaceState (без новой записи в истории и без лишнего hashchange)
+  // Пустой / неизвестный хеш показывается как «Учить» (адрес → #/learn), старая закладка #/levels — как
+  // «Мои слова» (адрес → #/words): history.replaceState, без новой записи в истории и без лишнего hashchange
   function canonicalize() {
     var raw = root.location.hash;
     var r = D.route.parseHash(raw);
-    if (r.section !== 'learn' || /^#\/learn(?:[\/?]|$)/.test(raw)) return;
+    var m = /^#\/([^\/?]*)/.exec(raw || '');
+    if (m && m[1] === r.section) return;
     try {
-      root.history.replaceState(root.history.state, '', '#/learn');
+      root.history.replaceState(root.history.state, '', '#/' + r.section);
     } catch (e) {
-      // file:// в некоторых браузерах запрещает replaceState — адрес оставляем, экран всё равно «Учить»
+      // file:// в некоторых браузерах запрещает replaceState — адрес оставляем, экран всё равно нужный
     }
   }
 

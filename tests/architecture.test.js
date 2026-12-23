@@ -29,9 +29,8 @@ function stripComments(src) {
 }
 const LIB_MODULES = ['dates', 'format', 'ids', 'route', 'schema', 'validate', 'migrations', 'store', 'backup',
   'srs', 'deck', 'study', 'speech', 'swupdate'];
-const DATA_FILES = ['a1', 'a2', 'b1', 'b2', 'c1'];
 const UI_FILES = ['app', 'components', 'dom', 'platform', 'registry', 'router'];
-const SCREEN_FILES = ['learn', 'levels', 'more', 'words'];
+const SCREEN_FILES = ['learn', 'more', 'words'];
 const ICON_FILES = ['icons/apple-touch-icon.png', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png', 'icons/icon.svg'];
 const ALL_JS = () => walk('js');
 const stripNoise = stripComments;
@@ -75,30 +74,15 @@ test('js/lib: UMD-шаблон — "use strict" и ветка module.exports / r
   }
 });
 
-test('js/data: ровно a1,a2,b1,b2,c1; UMD — use strict, module.exports, Poliglot.data[level]', () => {
-  const files = walk('js/data');
-  assert.deepEqual(files, DATA_FILES.map((f) => 'js/data/' + f + '.js'));
-  for (const f of files) {
-    const src = read(f);
-    assert.match(src, /['"]use strict['"]/, f);
-    assert.match(src, /module\.exports/, f);
-    assert.match(src, /\.Poliglot\b/, f);
-    assert.match(src, /\.data\b/, f);
-    // строковые литералы (слова словаря, например «window») не проверяются — ищем только обращения в коде
-    const code = stripComments(src).replace(/"(?:[^"\\\n]|\\.)*"/g, '""');
-    assert.equal(/\b(document|window|localStorage|navigator)\b/.test(code), false, f);
-  }
+test('1.2.0: каталога js/data нет — встроенный словарь удалён совсем', () => {
+  assert.deepEqual(walk('js/data'), []);
+  assert.equal(fs.existsSync(P('js/data')), false);
+  assert.equal(exists('tools/dict-lock.js'), false);
+  assert.equal(exists('tests/fixtures/dict-ids.json'), false);
+  assert.equal(exists('tests/dictionary.test.js'), false);
 });
 
-test('js/data: каждая запись словаря начинается с новой строки с «{» (соглашение формата)', () => {
-  for (const f of walk('js/data')) {
-    const lines = read(f).split('\n').filter((l) => /\ben\s*:/.test(l));
-    assert.ok(lines.length >= 150, f);
-    for (const l of lines) assert.match(l, /^\s*\{/, f + ': ' + l.slice(0, 40));
-  }
-});
-
-test('js/ui: ровно 6 файлов + js/ui/screens: ровно levels, learn, words, more', () => {
+test('js/ui: ровно 6 файлов + js/ui/screens: ровно learn, words, more (1.2.0: без levels)', () => {
   const ui = walk('js/ui').filter((f) => !f.startsWith('js/ui/screens/'));
   assert.deepEqual(ui, UI_FILES.map((f) => 'js/ui/' + f + '.js'));
   assert.deepEqual(walk('js/ui/screens'), SCREEN_FILES.map((f) => 'js/ui/screens/' + f + '.js'));
@@ -190,7 +174,7 @@ test('index.html: все <script src> — относительные, defer, с�
     assert.match(m[1], /\bdefer\b/i, 'нет defer: ' + src[1]);
     assert.ok(exists(norm(src[1])), 'нет файла ' + src[1]);
   }
-  assert.equal(n, 30, 'version + 14 lib + 5 data + 5 ui + 4 screens + app');
+  assert.equal(n, 24, 'version + 14 lib + 5 ui + 3 screens + app');
 });
 
 test('index.html: CSP meta по ARCHITECTURE §11, без unsafe-inline/unsafe-eval', () => {
@@ -270,13 +254,13 @@ test('sw.js: ASSETS — массив без дублей, каждый пунк�
   for (const a of n) assert.ok(exists(a), 'ASSETS: нет файла ' + a);
 });
 
-test('sw.js: ASSETS — ровно 38 путей без «./»; совпадают с файлами приложения на диске', () => {
+test('sw.js: ASSETS — ровно 32 пути без «./»; совпадают с файлами приложения на диске', () => {
   const { ctx } = loadSw();
   const raw = Array.from(ctx.ASSETS);
-  assert.equal(raw.length, 38);
+  assert.equal(raw.length, 32);
   for (const a of raw) assert.equal(/^\.\/?$|^\.\//.test(a), false, "'./' не должен быть в ASSETS: " + a);
   const expected = ['index.html', 'manifest.webmanifest', 'css/app.css'].concat(ICON_FILES, walk('js')).sort();
-  assert.equal(expected.length, 38, 'на диске должно быть ровно 38 файлов приложения');
+  assert.equal(expected.length, 32, 'на диске должно быть ровно 32 файла приложения');
   assert.deepEqual(raw.slice().sort(), expected);
 });
 
@@ -439,17 +423,16 @@ test('icons: icon.svg, icon-192/512/maskable-512 на месте с нужным
 });
 
 // ---------- package.json ----------
-test('package.json: type commonjs, без зависимостей, скрипты test/test:tz/icons/serve/dict:lock', () => {
+test('package.json: type commonjs, без зависимостей, скрипты test/test:tz/icons/serve (1.2.0: без dict:lock)', () => {
   const pkg = JSON.parse(read('package.json'));
   assert.equal(pkg.name, 'poliglot');
   assert.equal(pkg.type, 'commonjs');
   assert.equal(pkg.private, true);
   assert.equal(Object.keys(pkg.dependencies || {}).length, 0);
   assert.equal(Object.keys(pkg.devDependencies || {}).length, 0);
-  for (const s of ['test', 'test:tz', 'icons', 'serve', 'dict:lock']) assert.ok(pkg.scripts[s], 'нет скрипта ' + s);
+  for (const s of ['test', 'test:tz', 'icons', 'serve']) assert.ok(pkg.scripts[s], 'нет скрипта ' + s);
+  assert.equal(pkg.scripts['dict:lock'], undefined, 'dict:lock удалён вместе со словарём');
   assert.match(pkg.scripts['test:tz'], /TZ=Europe\/Berlin/);
-  assert.equal(pkg.scripts['dict:lock'], 'node tools/dict-lock.js');
-  assert.ok(exists('tools/dict-lock.js'));
 });
 
 test('проектные файлы: .nojekyll, .gitignore (poliglot-*.json, .DS_Store, node_modules/), README с публичным адресом', () => {
@@ -514,15 +497,24 @@ test('css: динамик скрыт на обороте; .card-tag центри
   assert.match(css, /\.face-front\s*\{[^}]*translateZ\(1px\)/);
 });
 
-// ---------- 1.1.0 ----------
-test('1.1.0: APP_VERSION = 1.1.0, CACHE_VERSION = poliglot-1.1.0', () => {
-  assert.equal(require('../js/version.js').APP_VERSION, '1.1.0');
-  assert.equal(loadSw().ctx.CACHE_VERSION, 'poliglot-1.1.0');
+// ---------- 1.2.0 ----------
+test('1.2.0: APP_VERSION = 1.2.0, CACHE_VERSION = poliglot-1.2.0', () => {
+  assert.equal(require('../js/version.js').APP_VERSION, '1.2.0');
+  assert.equal(loadSw().ctx.CACHE_VERSION, 'poliglot-1.2.0');
 });
 
-test('1.1.0: ASSETS по-прежнему 38 — новых файлов нет (логика в существующих модулях)', () => {
-  assert.equal(Array.from(loadSw().ctx.ASSETS).length, 38);
-  assert.equal(walk('js').length + 3 + ICON_FILES.length, 38);
+test('1.2.0: ASSETS = 32 (38 − 5 js/data − levels.js); в ASSETS нет js/data и screens/levels.js', () => {
+  const a = Array.from(loadSw().ctx.ASSETS);
+  assert.equal(a.length, 32);
+  assert.equal(walk('js').length + 3 + ICON_FILES.length, 32);
+  assert.equal(a.some((x) => /js\/data\/|screens\/levels\.js/.test(x)), false);
+});
+
+test('1.2.0: вкладки — «Мои слова», «Учить», «Ещё»; «Уровни» убраны из UI', () => {
+  const ui = stripComments(walk('js/ui').map((f) => read(f)).join('\n'));
+  assert.match(stripComments(read('js/ui/screens/words.js')), /tabTitle\s*:\s*['"]Мои слова['"]/);
+  assert.equal(/['"]Уровни['"]/.test(ui), false, 'вкладка «Уровни» должна исчезнуть');
+  assert.equal(/levelStats|Уровень пройден|Словарь не загружен|Poliglot\.data|D\.data/.test(ui), false);
 });
 
 test('1.1.0: learn.js — свайпы на Pointer Events (pointerdown/move/up/cancel), без touch*/mouse* событий', () => {

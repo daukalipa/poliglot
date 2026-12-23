@@ -184,10 +184,9 @@
     // Пустая копия поверх непустых данных — явное предупреждение об обнулении
     var wipes = s.progress + s.words + s.days === 0 && cur.progress + cur.words + cur.days > 0;
     var rows = [
-      C.row({ icon: 'target', tone: 'accent', title: 'Слов с прогрессом', detail: String(s.progress) }),
+      C.row({ icon: 'target', tone: 'accent', title: 'Записей прогресса', detail: String(s.progress) }),
       C.row({ icon: 'words', tone: 'ink', title: 'Своих слов', detail: String(s.words) }),
-      C.row({ icon: 'history', tone: 'gray', title: 'Дней занятий', detail: String(s.days) }),
-      C.row({ icon: 'levels', tone: 'accent', title: 'Уровень', detail: s.level + ' · ' + (D.schema.RANKS[s.level] || '') })
+      C.row({ icon: 'history', tone: 'gray', title: 'Дней занятий', detail: String(s.days) })
     ];
     C.sheet({
       title: 'Импорт данных',
@@ -350,7 +349,7 @@
     });
   }
 
-  // Баннеры экрана: levels — все; learn — без подсказки установки
+  // Баннеры экрана: «Мои слова» — все; «Учить» — без подсказки установки
   function screenBanners(o) {
     var out = [updateBanner(), loadBanner()];
     if (o && o.install) out.push(installBanner());
@@ -427,7 +426,7 @@
     var back = D.route.parentRoute(hash);
     var ctx = {
       state: state,
-      deck: D.deck.buildDeck(D.data || {}, state.words),
+      deck: D.deck.buildDeck(null, state.words), // 1.2.0: колода — только свои слова
       today: today,
       now: nowD,
       route: route,
@@ -492,10 +491,10 @@
       h('p', null, 'Из соображений безопасности приложение работает только в отдельной вкладке или с экрана «Домой».')));
   }
 
-  // Первый запуск (данных ещё нет) — начинаем с выбора уровня
+  // Первый запуск (данных ещё нет) — начинаем с «Моих слов» (приветствие и кнопки добавления)
   function firstRunRedirect() {
     if (loadInfo.status !== 'empty') return;
-    try { root.history.replaceState(root.history.state, '', '#/levels'); } catch (e) { root.location.hash = '#/levels'; }
+    try { root.history.replaceState(root.history.state, '', '#/words'); } catch (e) { root.location.hash = '#/words'; }
   }
 
   function boot() {

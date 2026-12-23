@@ -1,7 +1,8 @@
-// «Учить»: шапка (уровень и ранг, направление EN→RU / RU→EN, огонь серии, счётчик дня с полосой),
+// «Учить»: шапка (чип ранга → «Мои слова», направление EN→RU / RU→EN, огонь серии, счётчик дня с полосой),
 // карточка-свиток с 3D-переворотом, «Показать перевод» → «Не знаю» / «Знаю», свайпы (Pointer Events),
-// клавиши ← / →, произношение; пустые состояния. Очередь строится чистой функцией study.buildQueue
-// на каждый рендер; в памяти только retry («ещё раз») и id перевёрнутой карточки.
+// клавиши ← / →, произношение; пустые состояния: «На сегодня всё», «Пока нет слов», «Все слова в изучении».
+// Колода — только свои слова. Очередь строится чистой функцией study.buildQueue на каждый рендер;
+// в памяти только retry («ещё раз») и id перевёрнутой карточки.
 (function (root) {
   'use strict';
   var D = root.Poliglot = root.Poliglot || {};
@@ -53,12 +54,6 @@
   function lenClass(text, base) {
     var n = String(text || '').length;
     return base + (n <= 8 ? '-s' : n <= 14 ? '-m' : n <= 22 ? '-l' : '-xl');
-  }
-
-  function nextLevel(level) {
-    var L = D.schema.LEVELS;
-    var i = L.indexOf(level);
-    return i >= 0 && i < L.length - 1 ? L[i + 1] : null;
   }
 
   function reducedMotion() {
@@ -241,10 +236,13 @@
     }, h('span', null, ruEn ? 'RU' : 'EN'), h('i', { 'aria-hidden': 'true' }, '→'), h('span', null, ruEn ? 'EN' : 'RU'));
   }
 
-  function levelChip(ctx) {
-    var lv = ctx.state.settings.level;
-    return h('a', { 'class': 'level-chip', href: '#/levels', 'aria-label': 'Уровень ' + lv + ', ' + D.schema.RANKS[lv] + '. Сменить уровень' },
-      h('b', null, lv), h('span', null, D.schema.RANKS[lv]));
+  // Чип ранга: сюрикен + имя ранга, ведёт в «Мои слова» (там карточка ранга целиком)
+  function rankChip(ws) {
+    var r = D.study.rank(ws.learned);
+    return h('a', {
+      'class': 'rank-chip', href: '#/words',
+      'aria-label': 'Ранг: ' + r.name + ', выучено ' + ws.learned + '. Мои слова'
+    }, h('b', { 'aria-hidden': 'true' }, C.shuriken()), h('span', null, r.name));
   }
 
   function streakBadge(st) {
@@ -396,30 +394,36 @@
     });
   }
 
-  function levelDone(ctx) {
-    var lv = ctx.state.settings.level;
-    var next = nextLevel(lv);
+  // Своих слов нет совсем
+  function noWords(ctx) {
     return C.empty({
       art: art('shuriken'),
-      cls: 'empty-level',
-      title: 'Уровень ' + lv + ' пройден',
-      text: next
-        ? 'Новые слова уровня закончились. Повторы придут сами — а пока можно открыть следующую ступень: ' + next + ' · ' + D.schema.RANKS[next] + '.'
-        : 'Все слова последней ступени уже в работе. Повторы придут сами — добавь свои слова, чтобы учить дальше.',
-      action: next
-        ? { label: 'Перейти на ' + next, icon: 'chevron-right', onClick: function () {
-          if (ctx.app.write(function (d) { d.settings.level = next; })) C.toast('Уровень ' + next + ' · ' + D.schema.RANKS[next], { tone: 'success' });
-        } }
-        : { label: 'Добавить свои слова', href: '#/words/new', icon: 'plus' }
+      cls: 'empty-nowords',
+      title: 'Пока нет слов',
+      text: 'Учить можно только свои слова. Добавь первое — или вставь список из заметок, и карточки появятся здесь сразу.',
+      extra: ctx.readOnly ? null : h('div', { 'class': 'words-cta is-stacked' },
+        C.linkButton('Добавить слово', '#/words/new', { kind: 'primary', icon: 'plus' }),
+        C.linkButton('Вставить списком', '#/words/bulk', { kind: 'secondary', icon: 'file' }))
     });
   }
 
-  function noDictionary() {
+  // Новых слов не осталось, повторов на сегодня нет: дата ближайшего повтора и «Добавить ещё слова»
+  function allInStudy(ctx, counts, ws) {
+    var nd = D.study.nextDue(ctx.deck, ctx.state.progress, ctx.today);
+    var parts = [ws.total === 1
+      ? 'Единственное слово уже в работе — новых нет.'
+      : 'Все ' + C.plural(ws.total, ['слово', 'слова', 'слов']) + ' уже в работе — новых нет.'];
+    var answered = counts.newDone + counts.reviewsDone;
+    if (answered) parts.push('Сегодня отвечено: ' + C.plural(answered, ['карточка', 'карточки', 'карточек']) + '.');
+    parts.push(nd
+      ? 'Ближайший повтор: ' + C.dayLabel(nd.date, ctx.today).toLowerCase() + ' · ' + C.plural(nd.count, ['слово', 'слова', 'слов']) + '.'
+      : 'Повторов пока не запланировано.');
     return C.empty({
-      icon: 'alert', cls: 'empty-error',
-      title: 'Словарь не загружен',
-      text: 'Файлы словаря не загрузились. Открой приложение при интернете или перезапусти его.',
-      action: { label: 'Перезагрузить', icon: 'refresh', onClick: function () { root.location.reload(); } }
+      art: art('shuriken'),
+      cls: 'empty-allstudy',
+      title: 'Все слова в изучении',
+      text: parts.join(' '),
+      action: ctx.readOnly ? null : { label: 'Добавить ещё слова', href: '#/words/new', icon: 'plus' }
     });
   }
 
@@ -434,21 +438,21 @@
     setTimeout(P.speech.recheck, 0);
 
     var state = ctx.state;
-    var level = state.settings.level;
     var day = ctx.today;
     var queue = D.study.buildQueue(ctx.deck, state.progress, day, {
-      level: level, newPerDay: state.settings.newPerDay, newDoneToday: D.study.newDoneToday(state.log, day)
+      newPerDay: state.settings.newPerDay, newDoneToday: D.study.newDoneToday(state.log, day)
     });
     var counts = D.study.dayCounts(queue, state.log, day);
     var st = D.study.streak(state.log, day);
-    var hasBuiltin = ctx.deck.cards.some(function (c) { return !c.custom; });
-    var cur = hasBuiltin ? D.study.pickCurrent(queue, retryIds, ctx.deck) : null;
+    var ws = D.study.wordStats(ctx.deck, state.progress, day);
+    var hasWords = ws.total > 0;
+    var cur = hasWords ? D.study.pickCurrent(queue, retryIds, ctx.deck) : null;
     var dir = directionOf(state);
     if (!cur || cur.card.id !== flippedId || flippedDir !== dir) { flippedId = null; flippedDir = null; }
 
     var body = [ctx.app.screenBanners({ install: false })];
-    if (!hasBuiltin) {
-      body.push(noDictionary());
+    if (!hasWords) {
+      body.push(noWords(ctx));
     } else if (cur) {
       var flipped = flippedId === cur.card.id;
       var actions = h('div', { 'class': 'card-actions' });
@@ -503,9 +507,9 @@
       });
       body.push(h('div', { 'class': ['card-enter', isNext && 'is-next'], data: { card: cur.card.id } }, wrap));
       body.push(actions);
-    } else if (D.study.levelStats(ctx.deck, state.progress, day)[level].exhausted) {
+    } else if (ws.fresh === 0) {
       body.push(dayHeader(counts));
-      body.push(levelDone(ctx));
+      body.push(allInStudy(ctx, counts, ws));
     } else {
       body.push(dayHeader(counts));
       body.push(doneToday(ctx, counts, st));
@@ -514,8 +518,8 @@
     return C.page(ctx, {
       title: 'Учить',
       large: false,
-      left: levelChip(ctx),
-      actions: [hasBuiltin ? directionChip(ctx) : null, streakBadge(st)],
+      left: rankChip(ws),
+      actions: [hasWords ? directionChip(ctx) : null, streakBadge(st)],
       body: body,
       cls: 'page-learn'
     });

@@ -32,8 +32,6 @@
   --ink-bg: #1B1712;
   --ink-fg: #FBF6EC;
   --ink-deep: #000000;
-  --code-ink: #141110;
-  --code-fg: #FBF6EC;
 
   --danger: #C81E1E;
   --danger-tint: rgba(200, 30, 30, 0.1);
@@ -84,8 +82,6 @@
     --accent-tint: rgba(249, 115, 22, 0.18);
     --ink-bg: #2A2622;
     --ink-fg: #F3EDE3;
-    --code-ink: #F97316;
-    --code-fg: #111111;
 
     --danger: #FF6B5E;
     --danger-tint: rgba(255, 107, 94, 0.16);
@@ -323,67 +319,50 @@ html.is-scrolled .page-large .navbar-title { opacity: 1; max-width: 50vw; }
 
 @keyframes spin { to { transform: rotate(360deg); } }
 
-.hanko {
-  position: absolute; right: 12px; top: 50%;
-  display: grid; place-items: center; width: 64px; height: 64px; padding: 3px;
-  border: 2.5px solid var(--seal); border-radius: 10px;
-  color: var(--seal); background: rgba(200, 16, 46, 0.05);
-  box-shadow: inset 0 0 0 2px rgba(200, 16, 46, 0.18);
-  font-size: 10.5px; font-weight: 900; letter-spacing: 0.03em; text-transform: uppercase; line-height: 1;
-  transform: translateY(-50%) rotate(-14deg);
-  opacity: 0.88; pointer-events: none;
+/* ---------- «Мои слова»: карточка ранга ---------- */
+.rank-card {
+  position: relative; margin-top: 18px; padding: 16px 16px 14px;
+  border-radius: 20px; background: var(--card); box-shadow: var(--shadow);
 }
-.hanko > span { display: block; padding: 6px 2px; border-top: 1.5px solid var(--seal); border-bottom: 1.5px solid var(--seal); }
-
-/* ---------- уровни ---------- */
-.level-list { display: flex; flex-direction: column; gap: 12px; margin-top: 20px; }
-.level-tile {
-  position: relative;
-  display: grid; grid-template-columns: 76px 1fr; align-items: center; gap: 14px;
-  width: 100%; min-height: 104px; padding: 14px 14px 14px 12px;
-  border: 0; border-radius: 20px; background: var(--card); box-shadow: var(--shadow);
-  color: inherit; font: inherit; text-align: left;
-  transition: transform 0.12s, box-shadow 0.2s;
+.rank-top { display: grid; grid-template-columns: 64px 1fr; align-items: center; gap: 14px; }
+/* Печать-ханко с сюрикеном */
+.rank-seal {
+  display: grid; place-items: center; width: 60px; height: 60px; margin-left: 2px;
+  border: 2.5px solid var(--seal); border-radius: 12px; color: var(--seal);
+  background: rgba(200, 16, 46, 0.05); box-shadow: inset 0 0 0 2px rgba(200, 16, 46, 0.16);
+  transform: rotate(-7deg);
 }
-.level-tile:active { transform: scale(0.985); }
-.level-tile.is-current { box-shadow: 0 0 0 2px var(--accent), 0 8px 22px rgba(249, 115, 22, 0.18); }
-.level-tile.is-mastered { padding-right: 78px; }
-.level-code { position: relative; display: grid; place-items: center; width: 76px; height: 56px; }
-.code-stroke { position: absolute; inset: 0; width: 100%; height: 100%; color: var(--code-ink); }
-.level-code b {
-  position: relative; font-family: var(--font-display); font-size: 26px; font-weight: 900; letter-spacing: 0.04em;
-  color: var(--code-fg); transform: rotate(-4deg);
+.seal-shuriken { width: 32px; height: 32px; }
+.rank-body { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+.rank-title { font-family: var(--font-display); font-size: 21px; font-weight: 800; letter-spacing: 0.01em; line-height: 1.2; overflow-wrap: anywhere; }
+.rank-kicker { font-size: 15px; font-weight: 600; color: var(--text2); }
+.rank-stats { font-size: 13.5px; line-height: 1.4; color: var(--text2); font-variant-numeric: tabular-nums; }
+.rank-stats > span { white-space: nowrap; }
+.rank-next { display: flex; flex-direction: column; gap: 7px; margin-top: 14px; }
+.rank-bar { height: 8px; border-radius: 4px; }
+.rank-bar .bar-fill { border-radius: 4px; background: var(--accent-strong); }
+.rank-next-text { font-size: 13.5px; font-weight: 700; color: var(--accent-text); font-variant-numeric: tabular-nums; }
+.rank-card.is-top .rank-next-text { color: var(--seal); letter-spacing: 0.06em; text-transform: uppercase; font-size: 12.5px; }
+@media (prefers-color-scheme: dark) {
+  .rank-seal { background: rgba(255, 77, 94, 0.07); box-shadow: inset 0 0 0 2px rgba(255, 77, 94, 0.16); }
+  .rank-bar .bar-fill { background: var(--accent); }
 }
-.level-body { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
-.level-head { display: flex; align-items: center; gap: 8px; min-width: 0; }
-.level-rank { font-family: var(--font-display); font-size: 19px; font-weight: 800; letter-spacing: 0.02em; overflow-wrap: anywhere; }
-.level-badge {
-  flex: none; padding: 3px 8px; border-radius: 999px; background: var(--accent); color: #111111;
-  font-size: 11px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase;
-}
-.level-detail { font-size: 13.5px; color: var(--text2); font-variant-numeric: tabular-nums; }
-.split-bar { display: flex; width: 100%; height: 6px; border-radius: 3px; background: var(--fill); overflow: hidden; }
-.split-learned { display: block; height: 100%; background: var(--accent-strong); transition: width 0.5s cubic-bezier(0.2, 0.8, 0.2, 1); }
-.split-learning { display: block; height: 100%; background: rgba(249, 115, 22, 0.38); transition: width 0.5s cubic-bezier(0.2, 0.8, 0.2, 1); }
-.level-legend { display: flex; align-items: center; gap: 6px; margin: 14px 4px 0; font-size: 13px; color: var(--text2); }
-.legend-dot { width: 10px; height: 6px; border-radius: 3px; margin-left: 8px; }
-.legend-dot:first-child { margin-left: 0; }
-.legend-dot.is-learned { background: var(--accent-strong); }
-.legend-dot.is-learning { background: rgba(249, 115, 22, 0.38); }
 
 /* ---------- «Учить»: шапка ---------- */
-.level-chip {
+/* Чип ранга: тушевой кружок с сюрикеном + имя ранга; ведёт в «Мои слова» */
+.rank-chip {
   position: relative; display: inline-flex; align-items: center; gap: 8px; min-height: 40px; max-width: 100%;
   padding: 0 12px 0 4px; border-radius: 20px; background: var(--card); box-shadow: var(--shadow);
   color: var(--text); text-decoration: none; white-space: nowrap;
 }
-.level-chip::after { content: ""; position: absolute; inset: -4px; }
-.level-chip:active { transform: scale(0.96); }
-.level-chip b {
-  display: inline-grid; place-items: center; min-width: 32px; height: 32px; padding: 0 4px; border-radius: 16px;
-  background: var(--ink-bg); color: var(--ink-fg); font-size: 13px; font-weight: 900; letter-spacing: 0.04em;
+.rank-chip::after { content: ""; position: absolute; inset: -4px; }
+.rank-chip:active { transform: scale(0.96); }
+.rank-chip b {
+  display: inline-grid; place-items: center; flex: none; width: 32px; height: 32px; border-radius: 16px;
+  background: var(--ink-bg); color: var(--accent);
 }
-.level-chip span { font-size: 15px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; }
+.rank-chip b .icon { width: 18px; height: 18px; }
+.rank-chip span { font-size: 15px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; }
 /* Переключатель направления карточек: тушевая плашка, у активного языка — оранжевый */
 .dir-chip {
   position: relative; display: inline-flex; align-items: center; gap: 3px; min-height: 32px; margin-right: 4px;
@@ -561,7 +540,6 @@ html.is-scrolled .page-large .navbar-title { opacity: 1; max-width: 50vw; }
 }
 .empty-icon { width: 64px; height: 64px; margin-bottom: 4px; border-radius: 20px; display: grid; place-items: center; background: var(--accent-tint); color: var(--accent-text); }
 .empty-icon .icon { width: 32px; height: 32px; }
-.empty-error .empty-icon { background: var(--danger-tint); color: var(--danger); }
 .empty-art { position: relative; display: grid; place-items: center; width: 120px; height: 76px; margin-bottom: 6px; color: var(--text); }
 .art-stroke { position: absolute; inset: 0; width: 100%; height: 100%; color: var(--accent); opacity: 0.22; }
 .empty-art > .icon { position: relative; width: 44px; height: 44px; }
@@ -651,11 +629,18 @@ input[type="search"]::-webkit-search-decoration { -webkit-appearance: none; }
 .search .input { min-height: 44px; padding: 8px 0; }
 
 /* ---------- «Мои слова»: кнопки и «Вставить списком» ---------- */
-/* Две кнопки в ряд; не помещаются (узкий экран, крупный шрифт) — каждая на свою строку, без обрезки текста */
-.words-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
-.words-actions .btn { flex: 1 1 auto; padding: 0 10px; gap: 5px; font-size: 14.5px; white-space: nowrap; }
-.words-actions .btn .icon { width: 18px; height: 18px; }
-.empty-actions { display: flex; flex-direction: column; gap: 10px; width: 100%; max-width: 320px; margin-top: 8px; }
+/* Две крупные кнопки-плитки в ряд: иконка сверху, подпись снизу (на узком экране переносится, не обрезается).
+   В пустых состояниях (.is-stacked) — обычные кнопки друг под другом */
+.words-cta { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 14px; }
+.words-cta .btn {
+  flex-direction: column; gap: 6px; min-width: 0; min-height: 84px; padding: 12px 10px; border-radius: 18px;
+  font-size: 16px; line-height: 1.2; text-align: center; white-space: normal; overflow-wrap: anywhere;
+}
+.words-cta .btn .icon { width: 24px; height: 24px; }
+.words-cta.is-stacked { display: flex; flex-direction: column; width: 100%; max-width: 320px; margin-top: 8px; }
+.words-cta.is-stacked .btn { flex-direction: row; min-height: 54px; padding: 0 16px; border-radius: 16px; }
+.words-cta.is-stacked .btn .icon { width: 20px; height: 20px; }
+.empty .words-cta .btn { margin-top: 0; }
 .bulk-help { padding: 12px 16px 2px; font-size: 14px; line-height: 1.45; color: var(--text2); }
 .bulk-help p { margin: 0; }
 .bulk-help b { color: var(--text); }
@@ -684,11 +669,6 @@ input[type="search"]::-webkit-search-decoration { -webkit-appearance: none; }
 .bulk-src { display: block; margin-top: 1px; font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size: 12.5px; color: var(--text3); white-space: pre-wrap; }
 .bulk-preview .banners { margin-top: 10px; }
 .bulk-sum-add .row-detail { color: var(--accent-text); font-weight: 800; font-size: 18px; }
-
-.row-detail.badge {
-  flex: none; min-width: 34px; padding: 4px 8px; border-radius: 8px; text-align: center;
-  font-size: 12px; font-weight: 800; letter-spacing: 0.04em; background: var(--ink-bg); color: var(--ink-fg);
-}
 
 /* ---------- таб-бар ---------- */
 .tabbar {
@@ -779,13 +759,14 @@ html.kb-open .sheet-actions { padding-bottom: 12px; }
 /* ---------- узкие и широкие экраны ---------- */
 @media (max-width: 350px) {
   .large-title h1 { font-size: 30px; }
-  .level-tile { grid-template-columns: 64px 1fr; gap: 10px; }
-  .level-code { width: 64px; }
+  .rank-top { grid-template-columns: 56px 1fr; gap: 12px; }
+  .rank-seal { width: 52px; height: 52px; }
   .len-s { font-size: 40px; }
-  .level-chip span { display: none; }
+  .rank-chip span { display: none; }
+  .rank-chip { padding-right: 4px; }
   .answer-btn { padding: 0 12px; gap: 6px; }
 }
-/* Узкий iPhone: заголовок «Учить» в навбаре только для VoiceOver — место под чипы уровня, направления и серии */
+/* Узкий iPhone: заголовок «Учить» в навбаре только для VoiceOver — место под чипы ранга, направления и серии */
 @media (max-width: 374px) {
   .page-learn .navbar-title { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   .dir-chip { padding: 0 8px; margin-right: 2px; }

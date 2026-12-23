@@ -1,4 +1,4 @@
-// Учёба: очередь дня, ответ, счётчики, статистика уровней, серия, ближайший повтор, сброс.
+// Учёба: очередь дня, ответ, счётчики, статистика слов и уровней, ранг, серия, ближайший повтор, сброс.
 // Все функции чистые: today передаётся явно, вход не мутируется, записи прогресса вне колоды игнорируются.
 (function (root, factory) {
   'use strict';
@@ -50,7 +50,8 @@
     return { progress: nextProgress, log: nextLog, wasNew: wasNew, ignored: false };
   }
 
-  // buildQueue(deck, progress, today, {level, newPerDay, newDoneToday}) → {due, fresh}
+  // buildQueue(deck, progress, today, {newPerDay, newDoneToday}) → {due, fresh}
+  // 1.2: fresh — все карточки колоды без записи (уровень и флаг custom не важны), в порядке колоды, с лимитом
   function buildQueue(deck, progress, today, opts) {
     var o = opts || {};
     var due = [];
@@ -59,7 +60,7 @@
       var e = entryOf(progress, card.id);
       if (e) {
         if (srs.isDue(e, today)) due.push({ card: card, e: e });
-      } else if (card.custom || card.level === o.level) {
+      } else {
         freshAll.push(card);
       }
     });
@@ -127,6 +128,41 @@
     return out;
   }
 
+  // wordStats(deck, progress, today) → {total, started, learned, due, fresh} по всем карточкам колоды
+  function wordStats(deck, progress, today) {
+    var s = { total: 0, started: 0, learned: 0, due: 0, fresh: 0 };
+    cardsOf(deck).forEach(function (card) {
+      var e = entryOf(progress, card.id);
+      s.total++;
+      if (!e) { s.fresh++; return; }
+      s.started++;
+      if (srs.isLearned(e)) s.learned++;
+      if (srs.isDue(e, today)) s.due++;
+    });
+    return s;
+  }
+
+  // rank(learned) → {index, name, min, next: {min, name}|null, toNext, progress (0..1)} по schema.RANK_STEPS.
+  // Мусорный вход (не число, NaN, < 0) — как 0; дробное округляется вниз.
+  function rank(learned) {
+    var n = typeof learned === 'number' && Number.isFinite(learned) && learned > 0 ? Math.floor(learned) : 0;
+    var steps = schema.RANK_STEPS;
+    var i = 0;
+    while (i + 1 < steps.length && n >= steps[i + 1].min) i++;
+    var cur = steps[i];
+    var nx = i + 1 < steps.length ? steps[i + 1] : null;
+    var progress = 1;
+    if (nx) progress = Math.min(1, Math.max(0, (n - cur.min) / (nx.min - cur.min)));
+    return {
+      index: i,
+      name: cur.name,
+      min: cur.min,
+      next: nx ? { min: nx.min, name: nx.name } : null,
+      toNext: nx ? nx.min - n : 0,
+      progress: progress
+    };
+  }
+
   function counted(log, day) {
     var d = dayOf(log, day);
     return !!d && num(d['new']) + num(d.reviews) >= 1;
@@ -165,6 +201,15 @@
     return out;
   }
 
+  // Удаляет записи всех карточек колоды (свои слова); записи вне колоды (старые b_*) остаются. Лог и серия не трогаются
+  function resetAll(progress, deck) {
+    var drop = Object.create(null);
+    cardsOf(deck).forEach(function (card) { drop[card.id] = true; });
+    var out = {};
+    if (isObj(progress)) Object.keys(progress).forEach(function (id) { if (drop[id] !== true) out[id] = progress[id]; });
+    return out;
+  }
+
   function removeCard(progress, cardId) {
     var out = {};
     if (isObj(progress)) Object.keys(progress).forEach(function (id) { if (id !== cardId) out[id] = progress[id]; });
@@ -179,9 +224,12 @@
     updateRetry: updateRetry,
     dayCounts: dayCounts,
     levelStats: levelStats,
+    wordStats: wordStats,
+    rank: rank,
     streak: streak,
     nextDue: nextDue,
     resetLevel: resetLevel,
+    resetAll: resetAll,
     removeCard: removeCard
   };
 });

@@ -6,7 +6,6 @@ const path = require('node:path');
 
 const ROOT = path.join(__dirname, '..', '..');
 const FIXTURE_PATH = path.join(__dirname, '..', 'fixtures', 'backup-v1.json');
-const DICT_LOCK_PATH = path.join(__dirname, '..', 'fixtures', 'dict-ids.json');
 
 // Фиксированные «сейчас»/«сегодня» (понедельник).
 const TODAY = '2026-11-30';
@@ -58,10 +57,6 @@ function loadBackupFixture() {
   return { text: text, envelope: envelope, state: envelope.state };
 }
 
-function loadDictLock() {
-  return JSON.parse(fs.readFileSync(DICT_LOCK_PATH, 'utf8'));
-}
-
 // Свой слово (words[] в состоянии).
 function mkWord(over) {
   return Object.assign({
@@ -97,9 +92,9 @@ function mkDeck(spec) {
 }
 
 module.exports = {
-  ROOT: ROOT, FIXTURE_PATH: FIXTURE_PATH, DICT_LOCK_PATH: DICT_LOCK_PATH,
+  ROOT: ROOT, FIXTURE_PATH: FIXTURE_PATH,
   TODAY: TODAY, NOW_ISO: NOW_ISO, NOW_MS: NOW_MS, LEVELS: LEVELS,
   localDate: localDate, deepClone: deepClone, deepFreeze: deepFreeze,
-  emptyState: emptyState, withDirection: withDirection, loadBackupFixture: loadBackupFixture, loadDictLock: loadDictLock,
+  emptyState: emptyState, withDirection: withDirection, loadBackupFixture: loadBackupFixture,
   mkWord: mkWord, mkEntry: mkEntry, mkDeck: mkDeck
 };

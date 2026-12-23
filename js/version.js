@@ -10,5 +10,5 @@
   }
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
-  return { APP_VERSION: '1.1.0' };
+  return { APP_VERSION: '1.2.0' };
 });

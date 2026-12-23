@@ -1,6 +1,8 @@
-// «Мои слова»: список своих слов с поиском (#/words), форма добавления (#/words/new) и правки (#/words/edit/:id),
-// «Вставить списком» (#/words/bulk): разбор validate.parseWordList → дубли deck.splitDuplicates → превью → одна запись.
-// Дубль по всей колоде (deck.findDuplicate) — подтверждение; удаление — с подтверждением, вместе с прогрессом слова.
+// «Мои слова» — корень вкладки (#/words): карточка ранга (study.rank по числу выученных), кнопки «Добавить слово» /
+// «Вставить списком», поиск и список своих слов, приветствие при пустом списке, баннеры установки и обновления.
+// Форма добавления (#/words/new) и правки (#/words/edit/:id); «Вставить списком» (#/words/bulk): разбор
+// validate.parseWordList → дубли deck.splitDuplicates → превью → одна запись. Уровня в UI нет: новые слова молча
+// получают settings.level (поле обязательно в модели). Дубль — подтверждение; удаление — вместе с прогрессом слова.
 (function (root) {
   'use strict';
   var D = root.Poliglot = root.Poliglot || {};
@@ -12,9 +14,15 @@
   var BULK_PREVIEW = 20;
   var BULK_MAX_CHARS = 60000; // maxlength поля: 500 строк по ~120 символов
 
-  // «Вставить списком»: текст и уровень живут в памяти модуля (кнопка «Изменить» и возврат на экран их сохраняют).
-  // pre — разбор, сделанный в check(), для ближайшего рендера превью (одноразовый, сверяется с текстом, уровнем и state)
-  var bulk = { text: '', level: null, stage: 'edit', pre: null };
+  // «Вставить списком»: текст живёт в памяти модуля (кнопка «Изменить» и возврат на экран его сохраняют).
+  // pre — разбор, сделанный в check(), для ближайшего рендера превью (одноразовый, сверяется с текстом и state)
+  var bulk = { text: '', stage: 'edit', pre: null };
+
+  // Уровень для новых слов — из настроек, молча (в модели поле words[].level обязательно)
+  function silentLevel(settings) {
+    var lv = settings && settings.level;
+    return D.schema.LEVELS.indexOf(lv) >= 0 ? lv : D.schema.DEFAULT_SETTINGS.level;
+  }
 
   function findWord(state, id) {
     var list = state.words;
@@ -33,6 +41,48 @@
     return 'повтор ' + C.dayLabel(e.due, today).toLowerCase();
   }
 
+  // ---------- ранг ----------
+  // Карточка ранга: печать с сюрикеном, «Ранг: …», сюрикены ступени, счётчики, полоса до следующего ранга
+  function rankCard(ctx) {
+    var ws = D.study.wordStats(ctx.deck, ctx.state.progress, ctx.today);
+    var r = D.study.rank(ws.learned);
+    var learning = Math.max(0, ws.started - ws.learned);
+    var steps = D.schema.RANK_STEPS.length;
+    var nextText = r.next
+      ? 'до «' + r.next.name + '» — ' + C.plural(r.toNext, ['слово', 'слова', 'слов'])
+      : 'высший ранг';
+    var stats = 'выучено ' + ws.learned + ' · в изучении ' + learning + ' · всего ' + ws.total;
+    return h('section', { 'class': ['rank-card', !r.next && 'is-top'] },
+      h('span', { 'class': 'visually-hidden' }, 'Ранг: ' + r.name + '. ' + stats + '. ' + (r.next ? nextText : 'Высший ранг') + '.'),
+      h('div', { 'class': 'rank-top', 'aria-hidden': 'true' },
+        h('span', { 'class': 'rank-seal' }, C.shuriken('seal-shuriken')),
+        h('span', { 'class': 'rank-body' },
+          h('span', { 'class': 'rank-title' }, h('span', { 'class': 'rank-kicker' }, 'Ранг: '), h('b', null, r.name)),
+          C.shurikens(r.index + 1, steps),
+          h('span', { 'class': 'rank-stats' },
+            h('span', null, 'выучено ' + ws.learned), ' · ', h('span', null, 'в изучении ' + learning), ' · ', h('span', null, 'всего ' + ws.total)))),
+      h('div', { 'class': 'rank-next', 'aria-hidden': 'true' },
+        C.bar(r.progress, { cls: 'rank-bar' }),
+        h('span', { 'class': 'rank-next-text' }, nextText)));
+  }
+
+  function ctaButtons(ctx, cls) {
+    if (ctx.readOnly) return null;
+    return h('div', { 'class': ['words-cta', cls] },
+      C.linkButton('Добавить слово', '#/words/new', { kind: 'primary', icon: 'plus' }),
+      C.linkButton('Вставить списком', '#/words/bulk', { kind: 'secondary', icon: 'file' }));
+  }
+
+  function welcome(ctx) {
+    return C.empty({
+      art: h('span', { 'class': 'empty-art', 'aria-hidden': 'true' }, C.inkStroke('art-stroke'), C.shuriken('art-shuriken')),
+      cls: 'empty-welcome',
+      title: 'Добро пожаловать, ученик',
+      text: 'Здесь живут твои слова — из книги, фильма, урока или переписки. Добавь первое или вставь целый список из заметок: карточки появятся в «Учить» сразу.',
+      extra: ctaButtons(ctx, 'is-stacked')
+    });
+  }
+
   // ---------- список ----------
   function renderList(ctx) {
     var words = ctx.state.words.slice().sort(function (a, b) {
@@ -45,7 +95,6 @@
       return C.row({
         title: h('span', { lang: 'en' }, w.en),
         subtitle: w.ru + ' · ' + statusText(entryOf(ctx.state, w.id), ctx.today),
-        detail: w.level, detailCls: 'badge',
         href: D.route.buildHash('words', 'edit', w.id)
       });
     }
@@ -59,26 +108,18 @@
       type: 'search', placeholder: 'Поиск по словам', ariaLabel: 'Поиск по своим словам', enterkeyhint: 'search', autocapitalize: 'none', autocorrect: 'off',
       on: { input: function () { applyFilter(D.deck.normalizeWord(search.value)); } }
     });
-    var addButtons = ctx.readOnly ? null : h('div', { 'class': 'words-actions' },
-      C.linkButton('Добавить слово', '#/words/new', { kind: 'secondary', icon: 'plus', small: true }),
-      C.linkButton('Вставить списком', '#/words/bulk', { kind: 'secondary', icon: 'file', small: true }));
+    var banners = ctx.app.screenBanners({ install: true });
     return C.page(ctx, {
       title: 'Мои слова',
-      backLabel: 'Ещё',
-      actions: [ctx.readOnly ? null : C.iconLink('plus', 'Добавить слово', '#/words/new')],
+      actions: [ctx.readOnly || !words.length ? null : C.iconLink('plus', 'Добавить слово', '#/words/new')],
       body: words.length ? [
-        addButtons,
+        banners,
+        rankCard(ctx),
+        ctaButtons(ctx),
         h('div', { 'class': 'search' }, icon('search'), search),
         h('section', { 'class': 'group' }, list, counter),
-        C.note('Свои слова идут первыми среди новых — в любой день и на любом уровне.', { icon: 'info' })
-      ] : C.empty({
-        art: h('span', { 'class': 'empty-art', 'aria-hidden': 'true' }, C.inkStroke('art-stroke'), icon('words')),
-        title: 'Своих слов пока нет',
-        text: 'Добавь слово, которое встретил в книге или фильме, — оно появится среди новых карточек уже сегодня. Целый список из заметок или таблицы можно вставить разом.',
-        extra: ctx.readOnly ? null : h('div', { 'class': 'empty-actions' },
-          C.linkButton('Добавить слово', '#/words/new', { kind: 'primary', icon: 'plus' }),
-          C.linkButton('Вставить списком', '#/words/bulk', { kind: 'secondary', icon: 'file' }))
-      }),
+        C.note('Новые слова приходят в «Учить» в порядке добавления — не больше «Новых в день» из «Ещё». Выучено — слово дошло до 4-й коробки.', { icon: 'info' })
+      ] : [banners, welcome(ctx)],
       cls: 'page-words'
     });
   }
@@ -91,17 +132,14 @@
     en.setAttribute('lang', 'en');
     var ex = C.textarea({ name: 'example', value: word ? word.example : '', placeholder: 'Persistence pays off.', maxLength: L.example, rows: 2, autocapitalize: 'sentences' });
     ex.setAttribute('lang', 'en');
-    var levelSel = C.select({
-      name: 'level', value: word ? word.level : ctx.state.settings.level, ariaLabel: 'Уровень',
-      options: D.schema.LEVELS.map(function (l) { return { value: l, label: l + ' · ' + D.schema.RANKS[l] }; })
-    });
+    // Уровень не показывается: правка сохраняет прежний, новое слово получает settings.level
+    var level = word && D.schema.LEVELS.indexOf(word.level) >= 0 ? word.level : silentLevel(ctx.state.settings);
     var e = word ? entryOf(ctx.state, word.id) : null;
     var f = C.form({ onSubmit: save }, [
       C.group({ title: isEdit ? 'Слово' : 'Новое слово' }, [
         C.field({ label: 'Слово (английский)', name: 'en', control: en }),
         C.field({ label: 'Перевод', name: 'ru', control: C.input({ name: 'ru', value: word ? word.ru : '', placeholder: 'настойчивость', maxLength: L.ru, enterkeyhint: 'next' }) }),
-        C.field({ label: 'Пример', name: 'example', hint: 'Необязательно. Показывается на обороте карточки.', control: ex }),
-        C.field({ label: 'Уровень', name: 'level', control: levelSel, cls: 'field-select' })
+        C.field({ label: 'Пример', name: 'example', hint: 'Необязательно. Показывается на обороте карточки.', control: ex })
       ]),
       isEdit ? C.group({ title: 'Прогресс' }, [
         C.row({ title: 'Статус', detail: statusText(e, ctx.today) }),
@@ -134,21 +172,21 @@
         ctx.nav('#/words', { replace: true });
       } else {
         C.toast('Добавлено: ' + v.en, { tone: 'success' });
-        // Форма перерисована пустой — сразу к следующему слову (уровень запоминается)
-        var lv = document.querySelector('#view select[name="level"]');
-        if (lv) lv.value = v.level;
+        // Форма перерисована пустой — сразу к следующему слову
         var next = document.querySelector('#view input[name="en"]');
         if (next) next.focus();
       }
     }
     function save() {
-      var res = D.validate.normalizeWordInput(C.readForm(f));
+      var input = C.readForm(f);
+      input.level = level;
+      var res = D.validate.normalizeWordInput(input);
       if (!C.showErrors(f, res.errors)) return;
       var dup = D.deck.findDuplicate(ctx.deck, res.value.en, isEdit ? word.id : undefined);
       if (dup) {
         C.confirm({
           title: 'Такое слово уже есть',
-          text: dup.en + ' — ' + dup.ru + (dup.custom ? ' (своё слово, ' : ' (словарь, ') + dup.level + '). Всё равно сохранить?',
+          text: dup.en + ' — ' + dup.ru + '. Всё равно сохранить?',
           confirmLabel: 'Сохранить ещё одно',
           onConfirm: function () { persist(res.value); }
         });
@@ -175,16 +213,12 @@
   }
 
   // ---------- вставка списком ----------
-  function dupWhere(w) {
-    return w.custom ? 'своё слово' : 'словарь ' + w.level;
-  }
-
   // Разбор текущего текста против текущей колоды (на каждый рендер — данные могли измениться)
   function analyzeBulk(ctx) {
     var pre = bulk.pre;
     bulk.pre = null;
-    if (pre && pre.text === bulk.text && pre.level === bulk.level && pre.state === ctx.state) return pre.a;
-    var r = D.validate.parseWordList(bulk.text, { level: bulk.level, maxLines: BULK_MAX_LINES });
+    if (pre && pre.text === bulk.text && pre.state === ctx.state) return pre.a;
+    var r = D.validate.parseWordList(bulk.text, { level: silentLevel(ctx.state.settings), maxLines: BULK_MAX_LINES });
     if (r.tooMany) return { tooMany: true };
     var split = D.deck.splitDuplicates(ctx.deck, r.items);
     var free = Math.max(0, D.schema.LIMITS.maxWords - ctx.state.words.length);
@@ -195,10 +229,11 @@
   }
 
   // Запись одним store.update; дубли и ёмкость перепроверяются по данным внутри мутатора
-  function persistBulk(ctx, items, level) {
+  function persistBulk(ctx, items) {
     var added = 0;
     var ok = ctx.app.write(function (d) {
-      var deckNow = D.deck.buildDeck(D.data || {}, d.words);
+      var level = silentLevel(d.settings);
+      var deckNow = D.deck.buildDeck(null, d.words);
       var fresh = D.deck.splitDuplicates(deckNow, items).fresh;
       var free = Math.max(0, D.schema.LIMITS.maxWords - d.words.length);
       var list = fresh.slice(0, free);
@@ -225,38 +260,30 @@
   }
 
   function renderBulkEdit(ctx) {
-    var L = D.schema.LEVELS;
     var area = C.textarea({
       name: 'list', value: bulk.text, rows: 10, maxLength: BULK_MAX_CHARS, autocapitalize: 'off', autocorrect: 'off', spellcheck: 'false',
       ariaLabel: 'Список слов, по одному на строку', cls: 'bulk-text',
       placeholder: 'Вставь список сюда: по слову на строку',
       on: { input: function () { bulk.text = area.value; } }
     });
-    var levelSel = C.select({
-      name: 'level', value: bulk.level, ariaLabel: 'Уровень для всех слов списка',
-      options: L.map(function (l) { return { value: l, label: l + ' · ' + D.schema.RANKS[l] }; }),
-      onChange: function (v) { bulk.level = v; }
-    });
     var f = C.form({ onSubmit: check, cls: 'bulk-form' }, [
       C.group({ title: 'Список слов' }, [
         h('div', { 'class': 'bulk-help' },
           h('p', null, 'Одна строка — одно слово: ', h('b', null, 'слово — перевод — пример'), '. Пример можно не писать. Подойдут тире, табуляция из таблицы, «=», «:» или «;». Порядок «перевод — слово» тоже поймём.'),
           h('pre', { 'class': 'bulk-sample', lang: 'en' }, 'cat — кошка\n2. give up - сдаваться\npersistence — настойчивость — Persistence pays off.')),
-        C.field({ name: 'list', control: area }),
-        C.inlineField({ label: 'Уровень для всех', control: levelSel })
+        C.field({ name: 'list', control: area })
       ]),
       h('p', { 'class': 'group-footer bulk-limit' }, 'До ' + BULK_MAX_LINES + ' строк за раз. Пустые строки и строки с «#» пропускаются.'),
       C.formActions([C.button('Проверить', { kind: 'primary', block: true, type: 'submit', icon: 'check', disabled: ctx.readOnly })])
     ]);
     function check() {
       bulk.text = area.value;
-      bulk.level = levelSel.value;
       if (!bulk.text.trim()) { C.showErrors(f, { list: 'Вставь хотя бы одну строку' }); return; }
       var a = analyzeBulk(ctx);
       if (a.tooMany) { C.showErrors(f, { list: 'Слишком много строк — максимум ' + BULK_MAX_LINES + ' за раз' }); return; }
       if (!a.fresh.length && !a.dups.length && !a.errors.length) { C.showErrors(f, { list: 'Не нашлось ни одной строки со словом' }); return; }
       bulk.stage = 'preview';
-      bulk.pre = { text: bulk.text, level: bulk.level, state: ctx.state, a: a }; // превью не разбирает текст второй раз
+      bulk.pre = { text: bulk.text, state: ctx.state, a: a }; // превью не разбирает текст второй раз
       ctx.refresh();
       root.scrollTo(0, 0);
     }
@@ -281,7 +308,7 @@
             h('span', { 'class': 'row-detail' }, String(a.dups.length)),
             icon('chevron-right', 'row-chevron')),
           h('ul', { 'class': 'bulk-lines' }, a.dups.map(function (d) {
-            return h('li', null, h('b', { lang: 'en' }, d.en), ' — где: ' + dupWhere(d.where) + ' (' + d.where.ru + ')');
+            return h('li', null, h('b', { lang: 'en' }, d.en), ' — уже в «Моих словах»: ' + d.where.en + ' — ' + d.where.ru);
           })))
         : C.row({ icon: 'copy', tone: 'gray', title: 'Уже есть, пропущу', detail: '0' }),
       C.row({ icon: 'alert', tone: a.errors.length ? 'red' : 'gray', title: 'Ошибки', detail: String(a.errors.length) }),
@@ -301,8 +328,7 @@
     var pairs = n ? C.group({ title: n > BULK_PREVIEW ? 'Первые ' + BULK_PREVIEW + ' из ' + n : 'Добавятся' }, shown.map(function (it) {
       return C.row({
         title: h('span', { lang: 'en' }, it.en),
-        subtitle: it.ru + (it.example ? ' · ' + it.example : ''),
-        detail: it.level, detailCls: 'badge'
+        subtitle: it.ru + (it.example ? ' · ' + it.example : '')
       });
     })) : null;
 
@@ -312,14 +338,13 @@
       summary,
       pairs,
       C.formActions([
-        C.button(addLabel, { kind: 'primary', block: true, icon: n ? 'plus' : null, disabled: !n || ctx.readOnly, onClick: function () { persistBulk(ctx, a.toAdd, bulk.level); } }),
+        C.button(addLabel, { kind: 'primary', block: true, icon: n ? 'plus' : null, disabled: !n || ctx.readOnly, onClick: function () { persistBulk(ctx, a.toAdd); } }),
         C.button('Изменить', { kind: 'secondary', block: true, onClick: back })
       ]));
   }
 
   function renderBulk(ctx) {
     if (ctx.routeChanged) bulk.stage = 'edit'; // заход на экран — всегда с текста
-    if (!bulk.level || D.schema.LEVELS.indexOf(bulk.level) < 0) bulk.level = ctx.state.settings.level;
     return C.page(ctx, {
       // Крупный заголовок: длинное название не теснит «Назад» в навбаре на узких iPhone
       title: 'Вставить списком', backLabel: 'Мои слова',
@@ -343,5 +368,5 @@
     return renderList(ctx);
   }
 
-  ui.registry.register({ id: 'words', title: 'Мои слова', icon: 'words', tab: false, order: 40, render: render });
+  ui.registry.register({ id: 'words', title: 'Мои слова', tabTitle: 'Мои слова', icon: 'words', tab: true, order: 10, render: render });
 })(typeof globalThis !== 'undefined' ? globalThis : this);

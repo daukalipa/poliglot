@@ -283,3 +283,36 @@ test('summarizeState: direction не ломает сводку', () => {
   s.settings.direction = 'ru-en';
   assert.deepEqual(backup.summarizeState(s), { progress: 0, words: 0, days: 0, level: 'A1' });
 });
+
+// ---------- 1.2.0: встроенного словаря нет, старые бэкапы импортируются без новых предупреждений ----------
+test('1.2.0: бэкап-фикстура v1 с прогрессом b_* импортируется: ok, warnings = [], b_*-ключи сохранены как есть', () => {
+  const { text, state } = loadBackupFixture();
+  const bKeys = Object.keys(state.progress).filter((k) => /^b_/.test(k));
+  assert.ok(bKeys.length >= 3, 'фикстура содержит прогресс по встроенным словам');
+  const r = backup.parseBackup(text);
+  assert.equal(r.ok, true);
+  assert.deepEqual(r.warnings, [], 'никаких предупреждений о «неизвестных» b_*-словах');
+  for (const k of bKeys) assert.deepEqual(r.state.progress[k], state.progress[k], k);
+  assert.equal(r.state.words.length, state.words.length);
+  assert.equal(r.state.settings.level, state.settings.level, 'settings.level остаётся в модели');
+});
+
+test('1.2.0: бэкап с appVersion 1.2.0 — round-trip без warnings, b_*-прогресс не теряется', () => {
+  const { state } = loadBackupFixture();
+  const st = withDirection(state, 'en-ru');
+  const env = backup.buildBackup(st, { nowIso: NOW_ISO, appVersion: '1.2.0' });
+  assert.equal(env.appVersion, '1.2.0');
+  const r = backup.parseBackup(backup.serializeBackup(env));
+  assert.equal(r.ok, true);
+  assert.deepEqual(r.warnings, []);
+  assert.deepEqual(r.state, st);
+});
+
+test('1.2.0: sanitizeState не помечает b_*-ключи прогресса как мусор (без встроенного словаря)', () => {
+  const validate = require('../js/lib/validate.js');
+  const { state } = loadBackupFixture();
+  const r = validate.sanitizeState(deepClone(withDirection(state, 'en-ru')));
+  assert.equal(r.fatal, null);
+  assert.deepEqual(r.warnings, []);
+  assert.ok(Object.keys(r.state.progress).includes('b_apple'));
+});
